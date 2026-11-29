@@ -87,6 +87,14 @@ struct ThematicBreakTokens {
     friend bool operator==(const ThematicBreakTokens&, const ThematicBreakTokens&) = default;
 };
 
+/// Tokens of `[ordered-list]` (S053); resolved by orderedListStyle().
+struct OrderedListTokens {
+    std::optional<Color> text, marker;
+    std::optional<double> weight;
+    std::optional<std::string> fontFamily;
+    friend bool operator==(const OrderedListTokens&, const OrderedListTokens&) = default;
+};
+
 /// Tokens of `[properties]` (S024); resolved by propertiesStyle().
 struct PropertiesTokens {
     std::optional<Color> background, text, keyText, titleText, icon, unsupportedText, badgeText, checkbox,
@@ -139,6 +147,13 @@ struct SettingsSectionTokens {
     friend bool operator==(const SettingsSectionTokens&, const SettingsSectionTokens&) = default;
 };
 
+/// Tokens of `[task]` (S052); resolved by taskStyle().
+struct TaskTokens {
+    std::optional<Color> background, border, checkedBackground, checkedBorder, check, doneText;
+    std::optional<double> borderWidth, radius, scale, gap, doneStrikethrough;
+    friend bool operator==(const TaskTokens&, const TaskTokens&) = default;
+};
+
 /// Every value the UI uses for colours, fonts, radii and spacing. Hard-coded styling values
 /// in UI code are bugs; add a token instead.
 struct Theme {
@@ -177,12 +192,14 @@ struct Theme {
     LinkTokens link;
     MathTokens math;
     ThematicBreakTokens thematicBreak;
+    OrderedListTokens orderedList;
     PropertiesTokens properties;
     ToolbarTokens toolbar;
     FindTokens find;
     MenuBarTokens menuBar;
     SwitchTokens toggleSwitch;  ///< `[switch]`; `switch` is a C++ keyword
     SettingsSectionTokens settingsSection;
+    TaskTokens task;
 
     friend bool operator==(const Theme&, const Theme&) = default;
 };
@@ -364,6 +381,28 @@ struct SettingsSectionStyle {
     friend bool operator==(const SettingsSectionStyle&, const SettingsSectionStyle&) = default;
 };
 
+/// Resolved look of a task item's checkbox and of done text (S052).
+struct TaskStyle {
+    Color background, border;                       ///< the box when unchecked
+    Color checkedBackground, checkedBorder, check;  ///< the box when checked, and its tick
+    Color doneText;                                 ///< text of a checked item
+    double borderWidth = 1.5;
+    double radius = 3;
+    double scale = 0.9;  ///< side of the box relative to the ascent of the text
+    double gap = 6;      ///< space between the box and the text
+    bool doneStrikethrough = true;
+    friend bool operator==(const TaskStyle&, const TaskStyle&) = default;
+};
+
+/// Resolved look of the number of an ordered list item (S053).
+struct OrderedListStyle {
+    Color text;    ///< the number while the line is concealed
+    Color marker;  ///< the number while the line is revealed
+    int weight = 400;
+    std::string fontFamily;  ///< empty = editor font
+    friend bool operator==(const OrderedListStyle&, const OrderedListStyle&) = default;
+};
+
 [[nodiscard]] CodeStyle codeBlockStyle(const Theme& theme);
 [[nodiscard]] CodeStyle inlineCodeStyle(const Theme& theme);
 [[nodiscard]] EmphasisStyle emphasisStyle(const Theme& theme);
@@ -372,12 +411,15 @@ struct SettingsSectionStyle {
 [[nodiscard]] LinkStyle linkStyle(const Theme& theme);
 [[nodiscard]] MathStyle mathStyle(const Theme& theme);
 [[nodiscard]] ThematicBreakStyle thematicBreakStyle(const Theme& theme);
+[[nodiscard]] OrderedListStyle orderedListStyle(const Theme& theme);
 [[nodiscard]] PropertiesStyle propertiesStyle(const Theme& theme);
 [[nodiscard]] ToolbarStyle toolbarStyle(const Theme& theme);
 [[nodiscard]] FindStyle findStyle(const Theme& theme);
 [[nodiscard]] MenuBarStyle menuBarStyle(const Theme& theme);
 [[nodiscard]] SwitchStyle switchStyle(const Theme& theme);
 [[nodiscard]] SettingsSectionStyle settingsSectionStyle(const Theme& theme);
+/// S052: the checkbox of a task item and the text of a checked one.
+[[nodiscard]] TaskStyle taskStyle(const Theme& theme);
 
 /// All tokens of the theme format, in documentation order.
 std::span<const ThemeTokenInfo> themeTokens();

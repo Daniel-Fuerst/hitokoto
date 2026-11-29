@@ -1,7 +1,7 @@
-# S052 — Emphasis, code spans and links across the lines of a paragraph
+# S054 — Emphasis, code spans and links across the lines of a paragraph
 
 - **Status:** Open (refined with the user on 2026-11-29; not confirmed for implementation yet) ·
-  **Order:** 57 · **Size:** L · **Depends on:** S013, S015, S022, S033, S009 · **Decision:**
+  **Order:** 59 · **Size:** L · **Depends on:** S013, S015, S022, S033, S053, S009 · **Decision:**
   ADR 0006
 - **Basis:** `docs/stories/unrefined.md` ("Emphasis across a line break"). Armin, 2026-11-04,
   Windows release on main 6c67e67, a bullet list with hard-wrapped items, confirmed as a bug by
@@ -43,8 +43,8 @@ other CommonMark editor shows them, so that rewrapping a paragraph never changes
    across lines as well and stay there; this story does not change them.
 4. **What a paragraph is.** The run of lines S033 calls a paragraph (ADR 0006, "Flowing paragraphs
    and hard line breaks"): plain paragraph lines, a bullet item's text with its indented and lazy
-   continuation lines, the lazy text after an ordered item or a block quote marker (S033, decision
-   4) and the lines of a setext heading. Pairing never crosses a blank line, a line that starts
+   continuation lines, the same for a numbered item (S053), the lazy text after a block quote
+   marker (S033, decision 4) and the lines of a setext heading. Pairing never crosses a blank line, a line that starts
    another block (heading, fence, thematic break, bullet, pipe table, ordered item starting with
    `1`, block quote, ADR 0006), or the end of a table, front matter or code block.
 5. **Bounded like a line.** A paragraph pairs across its lines while it holds at most the inline
@@ -68,6 +68,8 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
 - Given `- … (manuell, VPN), **nie durch einen` / `  Agenten**. Kontrolle …`, and the same with an
   unindented (lazy) second line, and `* **a` / `  b` / `  c**` over three lines
 - Then "nie durch einen" and "Agenten" are bold (in the last case `a`, `b` and `c`)
+- Given `1. **a` / `   b**`, `1. **a` / `b**` or `10. **a` / `    b**` (S053)
+- Then `a` and `b` are bold
 
 **Scenario: every element pairs across lines**
 - Given `*a` / `b*` or `_a` / `b_` — Then italic
@@ -83,6 +85,8 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
 - Given `**a *x*` / `b**` — Then `a x b` bold and `x` also italic
 - Given `**a` / `b` / `c**` — Then all three lines bold
 - Given `foo **a` / `b**` and `Foo` / `**a` / `b**` — Then only `a` and `b` are bold
+- Given `**a` / `2. b**` — Then `a` / `2. b` is bold: an item numbered 2 does not interrupt a
+  paragraph (S053, decision 3), so the second line continues it
 
 **Scenario: line breaks inside a span**
 - Given `**a␣␣` / `b**` or `**a\` / `b**`
@@ -100,7 +104,7 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
 
 **Scenario: nothing pairs across a block boundary**
 - Given `**a` / (blank) / `b**`, `- **a` / `- b**`, `# **a` / `b**`, `a **b` / `# c**`,
-  `**a` / `` ``` `` / `b**`, `**a` / `1. b**`, `**a` / `> b**`, `**a` / (blank) / `- b**`,
+  `**a` / `` ``` `` / `b**`, `**a` / `1. b**`, `1. **a` / `2. b**`, `**a` / `> b**`, `**a` / (blank) / `- b**`,
   `[a` / (blank) / `b](u)`, `` `a `` / (blank) / `` b` `` or `~~a` / (blank) / `~~b`
 - Then every delimiter is text, as today
 - Given `**a` / `b**` / `| x |` / `|---|`
@@ -144,10 +148,9 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
 ## Not in this story
 
 - Inline math across lines (`$a` / `b$`, as Pandoc reads it): a new entry in `unrefined.md`.
-- Block quotes and ordered list items as elements: `> **a` / `> b**` and `1. **a` / `2. b**` stay
-  text (the second marker line starts another block for hitokoto; CommonMark pairs the first, since
-  both lines belong to one block quote). Lazy continuation after them (`> **a` / `b**`, `1. **a` /
-  `   b**`) pairs (decision 4).
+- Block quotes as an element: `> **a` / `> b**` stays text (the second marker line starts another
+  block for hitokoto; CommonMark pairs it, since both lines belong to one block quote). Lazy
+  continuation after a marker (`> **a` / `b**`) pairs (decision 4).
 - Splitting delimiter runs and runs of four or more (`**a` / `*b**` gives `*<em>a <em>b</em></em>`
   in CommonMark): `unrefined.md`, "Links and emphasis that differ from CommonMark".
 - Table cells: a cell is one line of the source; pairing inside cells is unchanged (S018).
@@ -162,7 +165,7 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
   added by registration alone.
 - **Interface recorded in ADR 0006.** How the paragraph reaches the inline elements (a context
   field, a paragraph render call, or a cache of open delimiters per line) is decided in the
-  implementation and recorded as "Implementation (S052)" in ADR 0006, with the measurements that
+  implementation and recorded as "Implementation (S054)" in ADR 0006, with the measurements that
   chose it; a change of `InlineElement` is reviewed against the S007 budgets.
 - **UI.** The UI finds the paragraph through the walk it already does for S023 and S033 (cached
   links, at most 2 ms on a key, then idle slices). An edit restyles every line of its paragraph
@@ -176,17 +179,17 @@ Lines are separated by ` / `. "Concealed" means the caret and selection are outs
 
 ## Tests
 
-- **Core (`tests/core/test_s052_inline_across_line_breaks.cpp`, suite
-  `S052_InlineAcrossLineBreaks`):** one test per scenario group, for example
+- **Core (`tests/core/test_s054_inline_across_line_breaks.cpp`, suite
+  `S054_InlineAcrossLineBreaks`):** one test per scenario group, for example
   `BoldPairsAcrossASoftLineBreak`, `ReportedBulletIsBold`, `EveryElementPairsAcrossLines`,
   `SeveralSpansAndNesting`, `HardBreakInsideASpan`, `SetextHeadingTextIsFormatted`,
   `CodeSpansWinAcrossLines`, `NothingPairsAcrossABlockBoundary`, `SpanRevealsBothMarkers`,
   `ParagraphPastTheBoundsPairsPerLine`.
-- **UI (`tst_s052_inline_across_line_breaks`):** Qt formats on both lines, reveal by span when the
+- **UI (`tst_s054_inline_across_line_breaks`):** Qt formats on both lines, reveal by span when the
   caret and selection move, restyling of line 1 when typing on line 2 (keys through
   `test::keyClick`), equality with `renderDocument` after edits and idle restyling.
 - **S009:** caret, input method and accessibility over hidden markers of a span over two lines.
-- **Benchmarks:** `S052_*` for hard-wrapped paragraphs with spans over lines, as described above.
+- **Benchmarks:** `S054_*` for hard-wrapped paragraphs with spans over lines, as described above.
 - Existing tests of S013, S015 and S022 that state "an unpaired delimiter on its line stays text"
   for a delimiter whose partner is on another line of the same paragraph are changed to the new
   expectation, each named in the commit.

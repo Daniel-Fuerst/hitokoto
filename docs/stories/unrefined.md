@@ -25,22 +25,8 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   to S003) aligns window-wrapped continuation lines with the item's text (hanging indent),
   continues and leaves lists with Enter, indents with Tab and Shift+Tab, and adds a default indent.
 - **Open:** hard-wrapped continuation lines (concealing their indentation, hanging indent); nesting
-  by content column. Related: S033 (soft line breaks), S052 (emphasis across a line break),
-  numbered lists below.
-
-## Numbered lists
-
-- **Seen:** listed as not in the MVP (brief, `README.md`); S023 treats them only as block starts.
-- **CommonMark:** an ordered list item is 1–9 digits followed by `.` or `)` and a space (or the end
-  of the line). The first item's number is the list's start (`3.` / `7.` gives `<ol start="3">`);
-  later numbers do not matter. The content column is the marker's width plus 1–4 spaces, so
-  continuation lines of `10. foo` are indented four spaces, those of `1. foo` three. Bullets and
-  ordered lists nest in each other by the content column (`1. a` / `   - b`). Only a list starting
-  with `1` can interrupt a paragraph; `Foo` / `2. x` is one paragraph.
-- **hitokoto:** plain text.
-- **Open:** how the marker looks while the caret is elsewhere (as written, or numbered from the
-  start), its tokens; continuation lines and nesting with the correct indentation (shares its rules
-  with bullet list indentation above); Enter and Tab like `fix/bullet_points` does for bullets.
+  by content column. Related: S033 (soft line breaks), S054 (emphasis across a line break),
+  numbered lists (S053).
 
 ## Blank lines as paragraph spacing
 
@@ -394,14 +380,14 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
 
 ## Inline math across a line break
 
-- **Seen:** 2026-11-29, while refining S052, which pairs emphasis, code spans and links across the
-  lines of a paragraph and leaves inline math out (S052, decision 1).
+- **Seen:** 2026-11-29, while refining S054, which pairs emphasis, code spans and links across the
+  lines of a paragraph and leaves inline math out (S054, decision 1).
 - **LaTeX, KaTeX, Pandoc:** in LaTeX a line break inside `$…$` is a space. Pandoc
   (`tex_math_dollars`) reads `$a` / `b$` as one formula, as long as the opening `$` is followed and
   the closing `$` preceded by a non-blank; a blank line ends the paragraph and the formula.
   KaTeX's auto-render finds delimiters across line breaks in the text it is given.
 - **hitokoto:** `$…$` is recognised within one line (S044); `$a` / `b$` shows both `$` as text.
-- **Open:** whether inline formulas pair across the lines of a paragraph like the elements of S052;
+- **Open:** whether inline formulas pair across the lines of a paragraph like the elements of S054;
   how a formula over two lines is typeset and laid out in a flowing paragraph (one box that may not
   wrap) and while the paragraph is revealed (S046 shows the source on the caret's line); the cache
   key (S046 decision 4) of a formula whose source spans lines.
