@@ -63,6 +63,7 @@ story ID (see "Conventions").
 | 54 | [S049](049-macos-disk-image.md) | Every version gets a macOS disk image (Apple silicon) | S030, S035, S036, S037 | M | In progress |
 | 55 | [S050](050-empty-bullet-after-text.md) | An empty bullet under text stays a bullet | S003, S023 | S | In progress |
 | 56 | [S051](051-smaller-area-pointers.md) | Smaller pointers for the areas of rows and columns | S040 | S | Confirmed |
+| 57 | [S052](052-inline-across-line-breaks.md) | Emphasis, code spans and links across the lines of a paragraph | S013, S015, S022, S033, S009 | L | Open |
 
 Sizes: S = up to a day, M = a few days, L = about a week of part-time work (rough).
 
