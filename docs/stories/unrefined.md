@@ -7,27 +7,6 @@ this folder and is removed here, with the story ID in the commit message. This f
 on any branch; it needs no branch of its own (Armin, 2026-10-30). Expectations are checked against
 commonmark.js or markdown-it-py (mode `commonmark`) before they are written here.
 
-## Emphasis across a line break
-
-- **Seen:** 2026-11-04 (Armin, Windows release on main 6c67e67, a bullet list with hard-wrapped
-  items; confirmed as a bug by Daniel). `- … (manuell, VPN), **nie durch einen` followed by
-  `  Agenten**. Kontrolle …` shows both `**` as text and nothing bold; Obsidian shows "nie durch
-  einen Agenten" bold.
-- **CommonMark:** inline content belongs to the whole paragraph, so delimiters pair across soft
-  line breaks: `**a` / `b**` gives `<strong>a\nb</strong>`, also in a list item with or without
-  the continuation indent (`- **a` / `  b**`, `- **a` / `b**`); `*a` / `b*` and `_a` / `b_` give
-  `<em>`; `` `a `` / `` b` `` gives `<code>a b</code>`; `[a` / `b](u)` is one link. Nothing pairs
-  across a block boundary: not over a blank line, not from one list item to the next (`- **a` /
-  `- b**`), not out of a heading (`# **a` / `b**`), not into a fenced code block. GFM
-  strikethrough pairs across the line break as well (`~~a` / `b~~` gives `<del>`). Checked with
-  commonmark.js 0.31.2 and markdown-it-py 4.2.0 (mode `commonmark`), `~~` with cmark-gfm.
-- **hitokoto:** inline elements are decided per line (S013: "Nested and adjacent combinations work
-  within one line"; S015 and S022 work on one line as well); an unpaired delimiter stays text.
-- **Open:** pairing over the lines of a paragraph (ADR 0006 gives the paragraph context and
-  `renderDocument` the reference); which lines reveal their markers when the caret is on one of
-  them; what an edit on one line re-renders on the others; the cost for long hard-wrapped
-  paragraphs (S007 budgets). Related: soft line breaks above, bullet list indentation below.
-
 ## Indentation of bullet lists
 
 - **Seen:** 2026-10-28 (Armin, Windows release on main e1d011e, `docs/stories/021-code-block-fences-in-panel.md`).
@@ -46,8 +25,8 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   to S003) aligns window-wrapped continuation lines with the item's text (hanging indent),
   continues and leaves lists with Enter, indents with Tab and Shift+Tab, and adds a default indent.
 - **Open:** hard-wrapped continuation lines (concealing their indentation, hanging indent); nesting
-  by content column. Related: soft line breaks and emphasis across a line break above, numbered
-  lists (S053).
+  by content column. Related: S033 (soft line breaks), S054 (emphasis across a line break),
+  numbered lists (S053).
 
 ## Blank lines as paragraph spacing
 
@@ -398,6 +377,20 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
 - **Open:** whether to recognise them at all, given the clash with CommonMark escapes (a file
   that renders `(x)` elsewhere would show a formula here); if so, behind a setting or always; how
   `\[…\]` over several lines fits S047's block detection.
+
+## Inline math across a line break
+
+- **Seen:** 2026-11-29, while refining S054, which pairs emphasis, code spans and links across the
+  lines of a paragraph and leaves inline math out (S054, decision 1).
+- **LaTeX, KaTeX, Pandoc:** in LaTeX a line break inside `$…$` is a space. Pandoc
+  (`tex_math_dollars`) reads `$a` / `b$` as one formula, as long as the opening `$` is followed and
+  the closing `$` preceded by a non-blank; a blank line ends the paragraph and the formula.
+  KaTeX's auto-render finds delimiters across line breaks in the text it is given.
+- **hitokoto:** `$…$` is recognised within one line (S044); `$a` / `b$` shows both `$` as text.
+- **Open:** whether inline formulas pair across the lines of a paragraph like the elements of S054;
+  how a formula over two lines is typeset and laid out in a flowing paragraph (one box that may not
+  wrap) and while the paragraph is revealed (S046 shows the source on the caret's line); the cache
+  key (S046 decision 4) of a formula whose source spans lines.
 
 ## Formulas in table cells
 
