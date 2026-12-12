@@ -28,16 +28,6 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   by content column. Related: S033 (soft line breaks), S054 (emphasis across a line break),
   numbered lists (S053).
 
-## Blank lines as paragraph spacing
-
-- **Seen:** 2026-10-27, during S018.
-- **CommonMark:** a blank line only separates blocks; several blank lines render like one
-  (`a`, three blank lines, `b` gives two paragraphs, no extra space). The space between paragraphs comes
-  from the rendering.
-- **hitokoto:** every blank line is a line of its own; S018 hides the one blank line below a table.
-- **Open:** whether blank lines between paragraphs are concealed and replaced by paragraph spacing
-  (a token), and what the caret does there. To decide with Daniel.
-
 ## tst_s017 fails locally on Windows
 
 - **Seen:** 2026-10-28 (Armin, ttv-e0536, Visual Studio 2022, Qt 6.12.0 MSVC), again 2026-10-30 in the
