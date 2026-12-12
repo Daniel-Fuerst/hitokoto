@@ -1,6 +1,6 @@
 # S056 — Blank lines between blocks show as paragraph spacing
 
-- **Status:** Open (refined with the user on 2026-12-12; not confirmed for implementation yet) ·
+- **Status:** In progress (confirmed by the user on 2026-12-12) ·
   **Order:** 61 · **Size:** M · **Depends on:** S005, S009, S010, S018, S019, S023, S033
 - **Basis:** `docs/stories/unrefined.md` ("Blank lines as paragraph spacing", seen 2026-10-27 during
   S018). Every blank line is shown as a full empty line, so the space between two paragraphs is one
