@@ -7,27 +7,6 @@ this folder and is removed here, with the story ID in the commit message. This f
 on any branch; it needs no branch of its own (Armin, 2026-10-30). Expectations are checked against
 commonmark.js or markdown-it-py (mode `commonmark`) before they are written here.
 
-## Indentation of bullet lists
-
-- **Seen:** 2026-10-28 (Armin, Windows release on main e1d011e, `docs/stories/021-code-block-fences-in-panel.md`).
-  Continuation lines of a hard-wrapped bullet start with two spaces; hitokoto shows those spaces as
-  indentation, so the line does not stand under the item's text. Lines the window wraps start at the
-  left edge instead of under the item's text. Seen again 2026-11-04 (Armin, main 6c67e67, after
-  `fix/bullet_points`; confirmed as a bug by Daniel): hard-wrapped continuation lines
-  (`  Agenten**.`, `  erfassen.`) still do not stand under the item's text; Obsidian indents them
-  like the item's text.
-- **CommonMark:** continuation lines indented to the item's content column (marker, then 1–4
-  spaces) belong to the item's paragraph; unindented ones continue it lazily. Nesting is decided by
-  the content column of the parent item, not by a fixed indentation per level.
-- **hitokoto:** the nesting depth is the indentation divided by 2 (`bullet.cpp`, S003); continuation
-  lines are plain lines.
-- **Merged:** Daniel's `fix/bullet_points` (pull request #23, cdd2d21, 2026-11-03, scenarios added
-  to S003) aligns window-wrapped continuation lines with the item's text (hanging indent),
-  continues and leaves lists with Enter, indents with Tab and Shift+Tab, and adds a default indent.
-- **Open:** hard-wrapped continuation lines (concealing their indentation, hanging indent); nesting
-  by content column. Related: S033 (soft line breaks), S054 (emphasis across a line break),
-  numbered lists (S053).
-
 ## Blank lines as paragraph spacing
 
 - **Seen:** 2026-10-27, during S018.
