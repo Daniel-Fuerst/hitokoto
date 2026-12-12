@@ -219,7 +219,7 @@ inline QString differenceFromTheReference(ui::EditorWidget* editor) {
         if (!(got == want)) {
             return QStringLiteral(
                        "line %1 \"%2\" differs (heading %3/%4, break %5/%6, underline %7/%8, flows %9/%10, "
-                       "hard break %11/%12, wrap indent %13/%14)")
+                       "hard break %11/%12, wrap indent %13/%14, gap %15/%16)")
                 .arg(b.blockNumber())
                 .arg(b.text())
                 .arg(got.headingLevel)
@@ -233,7 +233,9 @@ inline QString differenceFromTheReference(ui::EditorWidget* editor) {
                 .arg(got.hardBreak)
                 .arg(want.hardBreak)
                 .arg(got.wrapIndent)
-                .arg(want.wrapIndent);
+                .arg(want.wrapIndent)
+                .arg(got.gap)
+                .arg(want.gap);
         }
     }
     return {};

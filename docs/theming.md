@@ -406,5 +406,8 @@ The panel spans the fence lines too; while the caret is outside the block they a
 keep their height, and the opening fence shows the language, the first word of its info string,
 at the right (S021). The margin above and below the panel belongs to the first and last line, so
 the text below moves by it, as margins do in CSS.
+The first blank line after a block is a gap of `paragraph.spacing` while the caret is not on it
+alone; further blank lines show as empty lines, and a selection paints a gap without opening it
+(S056). Margins of code blocks, display formulas, front matter and thematic breaks add to the gap.
 Inline code padding is reserved after the concealed backticks, so the following text moves by
 it; on a revealed line the box covers the backticks instead.

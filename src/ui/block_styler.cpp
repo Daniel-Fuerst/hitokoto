@@ -18,6 +18,12 @@
 
 namespace hitokoto::ui {
 namespace {
+
+/// A line that is empty or holds only spaces and tabs (CommonMark 4.9; S056).
+bool isBlankLine(const QString& text) {
+    return std::all_of(text.begin(), text.end(), [](QChar c) { return c == u' ' || c == u'\t'; });
+}
+
 // The walk over a paragraph (S023) runs synchronously for this long, then in idle slices.
 constexpr qint64 kParagraphSearchNanoseconds = 2'000'000;
 // A changed setext level is passed up this many lines of a paragraph on a key; the lines above
@@ -215,6 +221,12 @@ core::LineRender BlockStyler::renderLine(const QTextBlock& block, core::Paragrap
     const int number = block.blockNumber();
     core::LineContext context{isRevealed(number),   state, viewOrEmpty(next), 0, isParagraphRevealed(number),
                               viewOrEmpty(nextNext)};
+    if (!state.active() && isBlankLine(text)) {
+        // S056: a blank line after a block is a gap, unless the caret alone is on it.
+        const QTextBlock previous = block.previous();
+        context.afterBlock = previous.isValid() && !isBlankLine(previous.text());
+        context.revealedAlone = revealedAlone(number);
+    }
     core::ParagraphLink ignored;
     auto render = registry_.render(view(text), context, link != nullptr ? *link : ignored);
     if (render.blockState.underlinable()) {
@@ -331,17 +343,20 @@ void BlockStyler::applyWrapIndent(const QTextBlock& block, const core::LineRende
 }
 
 void BlockStyler::applyParagraphFlow(const QTextBlock& block, const core::LineRender& render) {
-    const int state = stateBits(block);
-    const bool wasFlows = (state & kFlowsToNextBit) != 0;
-    const bool wasHardBreak = (state & kHardBreakBit) != 0;
-    if (wasFlows == render.flowsToNext && wasHardBreak == render.hardBreak) {
+    // How the line ends: flows, breaks, is a gap (S056) or none of these (block_user_state.hpp).
+    const int ends = stateBits(block) & kGapBits;
+    const int wanted = render.gap           ? kGapBits
+                       : render.flowsToNext ? kFlowsToNextBit
+                       : render.hardBreak   ? kHardBreakBit
+                                            : 0;
+    if (ends == wanted) {
         return;
     }
     auto* layout = qobject_cast<BlockLayout*>(document_->documentLayout());
     if (layout == nullptr) {
         return;
     }
-    layout->setParagraphFlow(block, render.flowsToNext, render.hardBreak);
+    layout->setParagraphFlow(block, render.flowsToNext, render.hardBreak, render.gap);
 }
 
 void BlockStyler::restyleRevealRange(int first, int last) {
@@ -585,6 +600,17 @@ void BlockStyler::setRevealed(core::LineRange range) {
         underline == revealedUnderline_) {
         return;
     }
+    // S056: a line revealed before and after can change between being revealed alone (the caret)
+    // and with other lines (a selection); a gap on it opens or closes then, although its style bits
+    // say "revealed" both times.
+    std::vector<int> aloneChanges;
+    const auto alone = [](core::LineRange r, std::int64_t line) { return r.first == r.last && r.first == line; };
+    for (const core::LineRange& r : {revealed_, range}) {
+        if (r.first == r.last && revealed_.contains(r.first) && range.contains(r.first) &&
+            alone(revealed_, r.first) != alone(range, r.first)) {
+            aloneChanges.push_back(static_cast<int>(r.first));
+        }
+    }
     const auto lineChanges = core::revealChanges(revealed_, range);
     const auto paraChanges = core::revealChanges(revealedParagraph_, paraRange);
     const int fences[] = {revealedOpen_, revealedClose_, revealedUnderline_, open, close, underline};
@@ -603,6 +629,12 @@ void BlockStyler::setRevealed(core::LineRange range) {
     for (const int fence : fences) {
         if (fence >= 0) {
             restyleRevealRange(fence, fence);
+        }
+    }
+    for (const int line : aloneChanges) {
+        const QTextBlock block = document_->findBlockByNumber(line);
+        if (block.isValid() && isBlankLine(block.text())) {
+            styleBlock(block);  // the style bits say "revealed" both before and after
         }
     }
 }

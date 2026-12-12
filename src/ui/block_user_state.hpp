@@ -23,8 +23,9 @@ namespace hitokoto::ui {
 // Bits 24-25  that link (none, continues, underline of level 1 or 2)
 // Bits 26-27  columns of the hanging indent of continuation lines (S003); 0 = none, 3 = more,
 //             kept in BlockData::wrapIndent
-// Bit 28      the line flows into the next one (soft line break, S033)
-// Bit 29      a hard line break ends the line (S033)
+// Bits 28-29  how the line ends: 1 (bit 28) it flows into the next one (soft line break, S033),
+//             2 (bit 29) a hard line break ends it (S033), 3 (both) it is a gap, the concealed
+//             blank line after a block (S056; it never flows), 0 none of these
 // Bit 30      the line is laid out on the line of the one before it (S033)
 //
 // BlockStyler sets bits 0 to 25, BlockLayout bits 26 to 30 (and reads the style). Caching a new
@@ -51,6 +52,9 @@ constexpr int kWrapIndentMask = kWrapIndentMax << kWrapIndentShift;
 constexpr int kFlowsToNextBit = 1 << 28;
 constexpr int kHardBreakBit = 1 << 29;
 constexpr int kSharesPrevLineBit = 1 << 30;
+/// Both bits of how a line ends: a gap (S056). A gap line is no paragraph text, so it can neither
+/// flow nor break; the combination is free for it and needs no BlockData on every blank line.
+constexpr int kGapBits = kFlowsToNextBit | kHardBreakBit;
 
 /// The bits that hold the block state after the line.
 constexpr int kCachedStateBits = kStateKnown | kStateActive | kParagraphMask;

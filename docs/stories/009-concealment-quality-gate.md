@@ -102,6 +102,15 @@ depend on it.
 - And the accessible text of lines with typeset formulas is their LaTeX source, dollars included,
   with the caret elsewhere and on them
 
+**Scenario: blank lines as gaps (S056)**
+- Given paragraphs separated by one blank line (one with spaces) and by several, with the caret
+  elsewhere
+- When the caret moves onto a gap with Up, Down, Left, Right or a click
+- Then it lands on the blank line, which opens to an empty line with its spaces visible, and closes
+  again when the caret leaves; a selection over it leaves it closed
+- And an input method's pre-edit text on an opened gap shows and commits as on any empty line, and
+  the accessible text is the source text with the blank line
+
 **Scenario: a selection of cells (S040)**
 - Given a table and the caret in one of its cells
 - Then the table view's accessible table reports no selected cell

@@ -48,6 +48,10 @@ public:
         return revealed_.contains(blockNumber) || blockNumber == revealedOpen_ || blockNumber == revealedClose_ ||
                blockNumber == revealedUnderline_;
     }
+    /// S056: the revealed lines are this line alone (the caret, or a selection within the line).
+    [[nodiscard]] bool revealedAlone(int blockNumber) const noexcept {
+        return revealed_.first == revealed_.last && revealed_.first == blockNumber;
+    }
     [[nodiscard]] bool isParagraphRevealed(int blockNumber) const noexcept {
         return isRevealed(blockNumber) || revealedParagraph_.contains(blockNumber);
     }
