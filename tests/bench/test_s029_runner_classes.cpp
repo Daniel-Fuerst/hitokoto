@@ -26,6 +26,7 @@ const std::vector<std::string> kHardKeys = {
     "s023_break_typing_max_ms",
     "s023_bullet_typing_max_ms",
     "s023_underline_typing_max_ms",
+    "s056_gap_typing_max_ms",
     "s024_typing_max_ms",
     "s024_enter_leave_max_ms",
     "s024_leave_5000_keys_max_ms",
