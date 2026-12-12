@@ -24,6 +24,18 @@ bool isBlankLine(const QString& text) {
     return std::all_of(text.begin(), text.end(), [](QChar c) { return c == u' ' || c == u'\t'; });
 }
 
+/// isBlankLine() for a block, copying its text only when it starts with a space or a tab (S056).
+bool isBlankBlock(const QTextBlock& block) {
+    if (block.length() <= 1) {
+        return true;
+    }
+    const QChar first = block.document()->characterAt(block.position());
+    if (first != u' ' && first != u'\t') {
+        return false;
+    }
+    return isBlankLine(block.text());
+}
+
 // The walk over a paragraph (S023) runs synchronously for this long, then in idle slices.
 constexpr qint64 kParagraphSearchNanoseconds = 2'000'000;
 // A changed setext level is passed up this many lines of a paragraph on a key; the lines above
@@ -221,12 +233,22 @@ core::LineRender BlockStyler::renderLine(const QTextBlock& block, core::Paragrap
     const int number = block.blockNumber();
     core::LineContext context{isRevealed(number),   state, viewOrEmpty(next), 0, isParagraphRevealed(number),
                               viewOrEmpty(nextNext)};
-    if (!state.active() && isBlankLine(text)) {
-        // S056: a blank line after a block is a gap, unless the caret alone is on it.
-        const QTextBlock previous = block.previous();
-        context.afterBlock = previous.isValid() && !isBlankLine(previous.text());
+    const bool blank = isBlankLine(text);
+    if (!state.active() && blank) {
+        // S056: a blank line after a block is a gap, unless the caret alone is on it. Styling goes
+        // down the lines in order, so the line above was mostly rendered just before; looking it up
+        // in the document for every blank line made styling the 10 MB benchmark document about a
+        // seventh slower.
+        if (number > 0 && lastRenderedBlock_ == number - 1) {
+            context.afterBlock = !lastRenderedBlank_;
+        } else {
+            const QTextBlock previous = block.previous();
+            context.afterBlock = previous.isValid() && !isBlankBlock(previous);
+        }
         context.revealedAlone = revealedAlone(number);
     }
+    lastRenderedBlock_ = number;
+    lastRenderedBlank_ = blank;
     core::ParagraphLink ignored;
     auto render = registry_.render(view(text), context, link != nullptr ? *link : ignored);
     if (render.blockState.underlinable()) {
@@ -643,6 +665,7 @@ void BlockStyler::onContentsChange(int position, int charsRemoved, int charsAdde
     if (busy_) {
         return;
     }
+    lastRenderedBlock_ = -1;  // the line above may be another one now, or read differently
     const int countBefore = blockCount_;
     const int delta = document_->blockCount() - countBefore;
     updateExtentAfterEdit(position, charsAdded);

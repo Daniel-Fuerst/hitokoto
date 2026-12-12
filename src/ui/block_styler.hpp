@@ -299,6 +299,10 @@ private:
     bool busy_ = false;
     quint64 styledCount_ = 0;
     quint64 renderCount_ = 0;
+    /// S056: the block rendered last and whether its line was blank, so that a blank line below it
+    /// need not look up the line above in the document; forgotten on every change of the text.
+    int lastRenderedBlock_ = -1;
+    bool lastRenderedBlank_ = false;
     quint64 levelSteps_ = 0;
     quint64 extentSteps_ = 0;
     quint64 stateSteps_ = 0;

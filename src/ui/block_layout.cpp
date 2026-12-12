@@ -239,6 +239,33 @@ void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bo
     if (updated != state) {
         const_cast<QTextBlock&>(block).setUserState(updated);
     }
+    // S056: a line that becomes a gap or stops being one, with no flow before or after, changes only
+    // its own height; its text, its neighbours and the estimate of the next line stay as they are.
+    // Through the flow chain below, every gap on screen laid out itself and the line after it again
+    // (a quarter more layouts for the first screen of a file of short sections), and every gap off
+    // screen estimated the line after it.
+    const bool gapOnly = (oldEnd == kGapBits && newEnd == 0) || (oldEnd == 0 && newEnd == kGapBits);
+    if (gapOnly && !sharesLineWithPrevious(block) &&
+        !(block.next().isValid() && sharesLineWithPrevious(block.next()))) {
+        if (!block.isVisible() || reservedHeight(block) > 0) {
+            return;
+        }
+        const bool laidOut = block.layout()->lineCount() > 0;
+        if (!inSync()) {
+            deferred_.push_back(block);
+            deferredRepaint_ = deferredRepaint_ || laidOut;
+            return;
+        }
+        setHeight(block.blockNumber(), advanceOf(block), batch_ == 0);
+        if (laidOut) {
+            if (batch_ > 0) {
+                batchNeedsRepaint_ = true;
+            } else {
+                emit update();
+            }
+        }
+        return;
+    }
     const bool flowChanged = oldEnd != newEnd;
     // The estimates of this block and of the next follow the flow (estimatedToFlowOn).
     for (const QTextBlock& b : {block, block.next()}) {
@@ -397,7 +424,7 @@ qreal BlockLayout::estimatedHeight(const QTextBlock& block) const {
     if (const qreal reserved = reservedHeight(block); reserved > 0) {
         return reserved;
     }
-    if (isGap(block)) {
+    if (isGap(block) || estimatedGap(block)) {
         return spaceAbove(block) + gapHeight() + spaceBelow(block);
     }
     const qreal textWidth = textCharWidth_ * block.length();
@@ -407,6 +434,17 @@ qreal BlockLayout::estimatedHeight(const QTextBlock& block) const {
     const qreal lines = estimatedToFlowOn(block) ? textWidth / availableWidth()
                                                  : std::max<qreal>(1.0, std::ceil(textWidth / availableWidth()));
     return lines * lineSpacing_ + spaceAbove(block) + spaceBelow(block);
+}
+
+bool BlockLayout::estimatedGap(const QTextBlock& block) const {
+    // S056: not styled yet, an empty line below a line with text is most likely a gap. Estimated
+    // as a full line, every such line would change height once styled, each time with a signal to
+    // the view. Only the lengths are read, as in estimatedToFlowOn().
+    if (block.userState() >= 0 && (block.userState() & kStyleMask) != 0) {
+        return false;
+    }
+    const QTextBlock prev = block.previous();
+    return block.length() == 1 && prev.isValid() && prev.length() > 1;
 }
 
 bool BlockLayout::estimatedToFlowOn(const QTextBlock& block) const {

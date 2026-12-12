@@ -243,3 +243,12 @@ Lines are separated by ` / `; `␣` is a space. "Concealed" means the caret is n
   Release build on the development machine (Linux, offscreen), 2026-12-12: gap typing median
   0.67 ms, p95 0.70 ms, highest 0.98 ms; typing in the 10 MB document p95 0.83 ms, highest 2.8 ms;
   every budget of the run ok. Not compared with main on the same machine; the gate in CI does that.
+- **Cost of styling (benchmark gate, first run):** the gate on the CI runner found the first
+  screen of the S023 and S024 documents 20 ms later (one more step of its 10 ms polling) and the
+  10 MB document styled a fifth slower. Three causes, all fixed: every blank line looked up the
+  line above in the document (now remembered from the line styled just before), a gap on screen
+  laid out itself and the line below again (a gap now changes only its own height), and an
+  unstyled empty line was estimated as a full line, so each one changed height once styled (an
+  empty line below text is now estimated as a gap). Measured pinned to one core on the development
+  machine: styling the 10 MB document is within noise of main again; the first screen lays out the
+  extra lines that now fit on it and no more.
