@@ -142,6 +142,26 @@ QByteArray s023Document(qsizetype target, int longLines) {
     return out;
 }
 
+/// S055: about `target` bytes of nested lists (bullets, ordered and task items, depths up to 6)
+/// with hard-wrapped items, lazy lines and paragraphs inside items, so that most lines align under
+/// an item's text.
+QByteArray s055Document(qsizetype target) {
+    QByteArray out = "# Nested lists\n\n";
+    out.reserve(target + 1024);
+    int i = 0;
+    while (out.size() < target) {
+        ++i;
+        const QByteArray n = QByteArray::number(i);
+        out += "- item " + n + " with text that is hard-wrapped over more than one\n  line of the item, **bold**\n";
+        out += "  - child " + n + " under the item\n    continued under the child\n";
+        out += "    1. ordered " + n + " under the child\n       continued\n";
+        out += "       - [ ] task " + n + " in the ordered item\n         continued\n";
+        out += "         - depth five\n           - depth six " + n + "\n           lazy line of depth six\n";
+        out += "\n  A paragraph inside item " + n + ", after a blank line,\n  over two lines.\n\n";
+    }
+    return out;
+}
+
 /// S024: front matter of `keys` top-level properties of every type, or (`nested`) one key whose
 /// value is a list of `keys` single-key mappings, followed by `body`.
 QByteArray s024Document(int keys, bool nested, const QByteArray& body) {
@@ -1148,6 +1168,7 @@ int main(int argc, char* argv[]) {
         writeFile(dir, QStringLiteral("codeblock10mb.md"), codeBlockDocument(qsizetype{10} * 1024 * 1024));
     const QString breaks10 =
         writeFile(dir, QStringLiteral("s023-10mb.md"), s023Document(qsizetype{10} * 1024 * 1024, 20000));
+    const QString lists1 = writeFile(dir, QStringLiteral("s055-1mb.md"), s055Document(qsizetype{1024} * 1024));
     const QString properties10 = writeFile(dir, QStringLiteral("s024-10mb.md"),
                                            s024Document(200, false, largeDocument(qsizetype{10} * 1024 * 1024)));
     const QString keys5000 = writeFile(dir, QStringLiteral("s024-keys.md"), s024Document(5000, false, "# Body\n"));
@@ -1256,6 +1277,20 @@ int main(int argc, char* argv[]) {
     r["s023_underline_typing_median_ms"] = underlineKeys.median;
     r["s023_underline_typing_max_ms"] = underlineKeys.max;
     r["s023_underline_settled_ms"] = stats(underline.settled).median;
+    w.editor()->document()->setModified(false);
+    w.session()->newDocument();
+
+    // S055: 1 MB of nested hard-wrapped lists whose lines align under their items' text: opening
+    // and styling it, and typing in the middle of it.
+    const auto openLists = medianOpen(w, lists1, "s055_open_1mb");
+    r["s055_open_1mb_first_chunk_ms"] = openLists.firstChunkMs;
+    r["s055_open_1mb_styled_ms"] = openLists.styledMs;
+    const auto typingLists = stats(measureTyping(w, 200));
+    r["s055_list_typing_median_ms"] = typingLists.median;
+    r["s055_list_typing_p95_ms"] = typingLists.p95;
+    r["s055_list_typing_p99_ms"] = typingLists.p99;
+    r["s055_list_typing_max_ms"] = typingLists.max;
+    r["s055_list_typing_over_16ms"] = typingLists.over16;
     w.editor()->document()->setModified(false);
     w.session()->newDocument();
 

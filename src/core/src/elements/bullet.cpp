@@ -50,6 +50,7 @@ public:
         m.marker = Span{0, static_cast<std::uint32_t>(i)};
         m.markerChar = static_cast<std::uint32_t>(markerChar);
         m.level = static_cast<std::uint8_t>(std::min<std::uint32_t>(column / kIndentPerLevel, 255));
+        m.listContent = blocks::listContentColumn(line, markerChar + 1U, column + 1U);
         return m;
     }
 

@@ -225,7 +225,57 @@ int BlockLayout::wrapIndent(const QTextBlock& block) const {
 }
 
 qreal BlockLayout::bulletIndent() const {
-    return std::round(averageCharWidth_ * 2.0);
+    return std::round(averageCharWidth_ * listIndentChars_);
+}
+
+void BlockLayout::setListIndent(qreal characters) {
+    if (characters == listIndentChars_) {
+        return;
+    }
+    listIndentChars_ = characters;
+    // Every list line moves; the styler restyles all blocks after a theme change, which lays them
+    // out again (EditorWidget::applyTheme).
+}
+
+bool BlockLayout::isListLine(const QTextBlock& block) const {
+    const BlockData* data = dataOf(block);
+    return data != nullptr && data->listLine;
+}
+
+qreal BlockLayout::hangOffset(const QTextBlock& block) const {
+    const BlockData* data = dataOf(block);
+    return data != nullptr ? data->hangOffset : -1.0;
+}
+
+void BlockLayout::setListPlace(const QTextBlock& block, bool listLine, qreal hangOffset) {
+    if (!block.isValid()) {
+        return;
+    }
+    auto* data = dynamic_cast<BlockData*>(block.userData());
+    const bool wasList = data != nullptr && data->listLine;
+    const qreal wasHang = data != nullptr ? data->hangOffset : -1.0;
+    if (wasList == listLine && std::abs(wasHang - hangOffset) < 0.01) {
+        return;
+    }
+    if (data == nullptr) {
+        data = new BlockData;
+        const_cast<QTextBlock&>(block).setUserData(data);
+    }
+    data->listLine = listLine;
+    data->hangOffset = hangOffset;
+    if (data->empty()) {
+        const_cast<QTextBlock&>(block).setUserData(nullptr);
+    }
+    if (block.layout()->lineCount() <= 0 || reservedHeight(block) > 0) {
+        return;
+    }
+    if (batch_ > 0) {
+        dirtyBlocks_.push_back(block.blockNumber());
+        batchNeedsRepaint_ = true;
+        return;
+    }
+    layoutParagraphChain(block, true, ChainScope::LaidOutOnly);
+    emit update();
 }
 
 void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak) {
@@ -409,7 +459,8 @@ qreal BlockLayout::layoutSingleBlock(const QTextBlock& block, qreal& subLeft, qr
     qreal height = spaceAbove(block);
 
     const int wrapCols = wrapIndent(block);
-    const qreal baseIndent = (wrapCols > 0) ? bulletIndent() : 0.0;
+    const qreal hang = hangOffset(block);
+    const qreal baseIndent = (wrapCols > 0 || isListLine(block)) ? bulletIndent() : 0.0;
     const qreal line0Width = (baseIndent > 0 && width > baseIndent + 20) ? width - baseIndent : width;
     const qreal line0Left = (line0Width < width) ? left + baseIndent : left;
 
@@ -427,7 +478,9 @@ qreal BlockLayout::layoutSingleBlock(const QTextBlock& block, qreal& subLeft, qr
     height += line0.height();
 
     qreal indent = 0;
-    if (wrapCols > 0 && wrapCols <= line0.textLength()) {
+    if (hang >= 0) {
+        indent = line0Left - left + hang;  // S055: a lazy line hangs at the text of its item
+    } else if (wrapCols > 0 && wrapCols <= line0.textLength()) {
         indent = std::max<qreal>(0, line0.cursorToX(wrapCols) - left);
     }
     subWidth = (indent > 0 && width > indent + 20) ? width - indent : width;

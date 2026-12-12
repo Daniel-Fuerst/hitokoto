@@ -292,14 +292,8 @@ using Resolved = std::string (*)(const Theme&);
 
 // Every element token as the program reads it (resolved), and the general tokens element tokens
 // fall back on. An element token added to the theme gets a line here.
-#define GENERAL_TOKEN(name, field)                          \
-    {                                                       \
-        name, [](const Theme& t) { return shown(t.field); } \
-    }
-#define ELEMENT_TOKEN(name, style, field)                          \
-    {                                                              \
-        name, [](const Theme& t) { return shown(style(t).field); } \
-    }
+#define GENERAL_TOKEN(name, field) {name, [](const Theme& t) { return shown(t.field); }}
+#define ELEMENT_TOKEN(name, style, field) {name, [](const Theme& t) { return shown(style(t).field); }}
 const std::map<std::string, Resolved>& resolvedTokens() {
     static const std::map<std::string, Resolved> tokens{
         GENERAL_TOKEN("colors.primary", primary),
@@ -497,6 +491,7 @@ const std::map<std::string, Resolved>& resolvedTokens() {
         ELEMENT_TOKEN("task.gap", taskStyle, gap),
         ELEMENT_TOKEN("task.done-text", taskStyle, doneText),
         ELEMENT_TOKEN("task.done-strikethrough", taskStyle, doneStrikethrough),
+        ELEMENT_TOKEN("list.indent", listStyle, indent),
     };
     return tokens;
 }

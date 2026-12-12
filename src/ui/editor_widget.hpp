@@ -217,7 +217,8 @@ private:
     bool movingCaretOutOfBox_ = false;  ///< keepCaretOutOfTaskBox() is placing the caret (S052)
     ViewAnchor* view_ = nullptr;        ///< the reading position and the followed caret (S033)
     BlockStyler* styler_ = nullptr;
-    ListEditing list_{[this](const QTextBlock& block) { return styler_->renderFor(block).codeBlock; }};
+    ListEditing list_{[this](const QTextBlock& block) { return styler_->renderFor(block).codeBlock; },
+                      [this](const QTextBlock& block) { return styler_->blockStateBefore(block); }};
     std::unique_ptr<TableEmbedder> tables_;
     std::unique_ptr<PropertiesEmbedder> properties_;
     std::unique_ptr<MathBlockEmbedder> mathBlocks_;  ///< S047: display formulas

@@ -161,16 +161,17 @@ private slots:
     // Scenario "Enter continues and ends task lists".
     void enterContinuesAndEndsTaskLists() {
         test::Fixture f;
-        QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "  * [x] done\n")));
-        f.placeCaret(0, 12);
+        // Since S055 an empty nested item moves to its parent's column, so the task is nested.
+        QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "* a\n  * [x] done\n")));
+        f.placeCaret(1, 12);
         test::keyClick(f.editor(), Qt::Key_Return);
-        QCOMPARE(lineText(f.editor(), 1), QStringLiteral("  * [ ] "));
+        QCOMPARE(lineText(f.editor(), 2), QStringLiteral("  * [ ] "));
         QCOMPARE(f.editor()->textCursor().positionInBlock(), 8);
         test::keyClick(f.editor(), Qt::Key_Return);
-        QCOMPARE(lineText(f.editor(), 1), QStringLiteral("* [ ] "));
+        QCOMPARE(lineText(f.editor(), 2), QStringLiteral("* [ ] "));
         test::keyClick(f.editor(), Qt::Key_Return);
-        QCOMPARE(lineText(f.editor(), 1), QString());
-        QCOMPARE(f.editor()->document()->blockCount(), 3);
+        QCOMPARE(lineText(f.editor(), 2), QString());
+        QCOMPARE(f.editor()->document()->blockCount(), 4);
     }
 
     // Scenario "checked text reads as done".

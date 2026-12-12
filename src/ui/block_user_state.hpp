@@ -14,8 +14,9 @@ namespace hitokoto::ui {
 // Bits 0-1    style: what the block was styled for (kUnstyled, kStyledConcealed, kStyledRevealed,
 //             kStyledParagraphRevealed)
 // Bit 2       the block state after the line is known
-// Bit 3       that state is active; only then does the block carry a BlockData holding it, so
-//             plain lines need no allocation
+// Bit 3       that state is held in BlockData: a multi-line block or list items (S055) are open
+//             after the line; only then does the block carry a BlockData holding it, so plain
+//             lines need no allocation
 // Bits 4-19   the paragraph of that state (core::BlockState::paragraph; S023, ADR 0006)
 // Bit 20      the setext level of the line's paragraph is known
 // Bits 21-22  that level, or the one the line was last shown with

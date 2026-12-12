@@ -244,7 +244,7 @@ TEST(S020_BackslashEscapes, EscapedBackslashesAndStarsBesideEmphasis) {
 // The hard break at the end of a paragraph line: an odd number of backslashes, counted back to a
 // code span (S033). As before the rework.
 TEST(S020_BackslashEscapes, BackslashesAtTheEndOfALineAreCountedBackToACodeSpan) {
-    const BlockState paragraph{0, 0, 1};
+    const BlockState paragraph{0, 0, 1, {}};
     const auto render = [&](std::u16string_view line) {
         return registry().render(line, {false, paragraph, u"next line"});
     };

@@ -103,6 +103,10 @@ public:
     /// How a block is shown right now (used for drawing decorations and hit testing).
     [[nodiscard]] core::LineRender renderFor(const QTextBlock& block);
     [[nodiscard]] core::BlockState blockStateBefore(const QTextBlock& block);
+    /// The format ranges `block` gets for `render`: the formats of its pieces, and since S055 the
+    /// leading spaces that align it under a list item's text widened to that item's prefix.
+    [[nodiscard]] QList<QTextLayout::FormatRange> formatRanges(const QTextBlock& block, const core::LineRender& render,
+                                                               const QString& text);
 
 signals:
     void completed();
@@ -125,6 +129,18 @@ private:
     void applyBlockSpacing(const QTextBlock& block, const core::LineRender& render);
     void applyWrapIndent(const QTextBlock& block, const core::LineRender& render);
     void applyParagraphFlow(const QTextBlock& block, const core::LineRender& render);
+    /// S055: makes the aligning spaces of `block` as wide as the prefix of the item they reach
+    /// under (in `ranges`).
+    void alignListLine(const QTextBlock& block, const core::LineRender& render,
+                       QList<QTextLayout::FormatRange>& ranges);
+    /// S055: keeps where the line stands in its list and gives the layout its list indent and hang.
+    void applyListPlace(const QTextBlock& block, const core::LineRender& render);
+    /// The nearest list item line above `block` at `depth` (1 + nesting depth): the open item at
+    /// that depth. Invalid if a shallower item or `kListLookback` lines come first.
+    [[nodiscard]] QTextBlock listItemAbove(const QTextBlock& block, std::uint8_t depth);
+    /// How far right of its line start the text (`toText`) or the content column of the item on
+    /// `item` stands, measured on its laid-out first line.
+    [[nodiscard]] std::optional<qreal> listItemOffset(const QTextBlock& item, bool toText);
     /// The line after `block` when the table element needs it as lookahead, else empty.
     [[nodiscard]] static QString nextLineFor(const QTextBlock& block, core::BlockState state, const QString& text);
     [[nodiscard]] int expectedStyle(int blockNumber) const noexcept;

@@ -305,6 +305,41 @@ std::int64_t paragraphColumnAfterMarker(std::u16string_view line, std::size_t ma
     return static_cast<std::int64_t>(markerEndColumn) + padding;
 }
 
+std::uint32_t listContentColumn(std::u16string_view line, std::size_t markerEnd,
+                                std::uint32_t markerEndColumn) noexcept {
+    constexpr std::uint32_t kCodePadding = 5;  // CommonMark 5.2: five or more columns = one + code
+    const std::size_t text = skipBlanks(line, markerEnd);
+    const std::uint32_t padding = columnAfterBlanks(line, markerEnd, markerEndColumn) - markerEndColumn;
+    if (text >= line.size() || padding == 0 || padding >= kCodePadding) {
+        return markerEndColumn + 1U;
+    }
+    return markerEndColumn + padding;
+}
+
+std::optional<std::size_t> spacesToColumn(std::u16string_view line, std::uint32_t column) noexcept {
+    std::size_t i = 0;
+    while (i < column) {
+        if (i >= line.size() || line[i] != u' ') {
+            return std::nullopt;
+        }
+        ++i;
+    }
+    return i;
+}
+
+std::size_t charsToColumn(std::u16string_view line, std::uint32_t column) noexcept {
+    std::size_t i = 0;
+    std::uint32_t at = 0;
+    while (at < column) {
+        if (i >= line.size()) {
+            return i + (column - at);
+        }
+        at = line[i] == u'\t' ? at + 4U - at % 4U : at + 1U;
+        ++i;
+    }
+    return i;
+}
+
 OtherBlock otherBlockStart(std::u16string_view line, After after) noexcept {
     const std::size_t start = firstNonBlank(line);
     if (start >= line.size()) {

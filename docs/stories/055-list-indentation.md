@@ -1,6 +1,6 @@
 # S055 — List items nest and align by their content column
 
-- **Status:** Open (refined with the user on 2026-12-12; not confirmed for implementation yet) ·
+- **Status:** In review (refined with the user and confirmed for implementation on 2026-12-12) ·
   **Order:** 60 · **Size:** L · **Depends on:** S003, S009, S023, S033, S050, S052, S053 ·
   **Decision:** ADR 0006
 - **Basis:** `docs/stories/unrefined.md` ("Indentation of bullet lists"). Armin, 2026-10-28
@@ -44,29 +44,34 @@ the file is read.
    The depth that S003 shows as filled and hollow dots is the number of items it is nested in. An
    item that does not reach its predecessor's content column ends that item (`-   a` / `  - b`:
    `b` is a sibling of `a`, 2 < 4).
-3. **Indentation past four columns makes a child.** hitokoto has no indented code blocks. A marker
-   indented four or more columns past the content column of the item above (CommonMark: indented
-   code inside that item, `- a` / `      - b`) is a child one level deeper, like any marker that
-   reaches the content column. This differs from CommonMark and is listed below.
+3. **Indentation past four columns stays text (corrected 2026-12-12).** Directly after an item's
+   paragraph text, a marker indented four or more columns past that text's content column
+   continues the text (`- a` / `      - b` is the paragraph `a - b`): indented code cannot interrupt
+   a paragraph (CommonMark 4.4, 5.2). hitokoto does this already (S003, S023 review O3) and keeps
+   it. (Asked first as "indented code"; markdown-it-py showed the line continues the paragraph,
+   and the user chose to keep the CommonMark reading.)
 4. **Revealed continuation lines align, their spaces stay.** While the caret or a selection is in
    an item's paragraph (S033, decision 1), each continuation line is still its own line and its
    leading spaces stay visible text (the caret and selection go through them). The line is placed
    so that the first character at or after the item's content column stands exactly under the
    item's first text character: the columns up to the content column take the width the item's own
-   prefix (indentation, marker or dot, padding) takes on its line, also with a proportional font. A
+   prefix (indentation, marker or dot, padding) takes on its line, also with a proportional font
+   (for a task item: the text after the box, where its window-wrapped lines hang, S052). A
    lazy continuation line (indented less than the content column) starts where the item's marker
    starts. Lines that the window wraps, of the item line and of every continuation line, hang at
    the item's text (S003 hanging indent). While the caret is outside, the paragraph flows as in
    S033, decision 3.
 5. **Children stand under the parent's text.** The same rule places a child item: the columns of its
    indentation up to the parent's content column take the width of the parent's prefix, so the
-   child's marker (or dot, or box) starts under the parent's first text character, whether either
-   line is revealed or not. Indentation past the parent's content column is shown as spaces after
-   that point.
+   child's marker (or dot, or box) starts under the parent's content column, whether either line
+   is revealed or not: under the first text character of a bullet or ordered item, under the box of
+   a task item (the box is the start of its text, decision 1). Indentation past the parent's
+   content column is shown as spaces after that point.
 6. **Paragraphs inside an item.** After a blank line, a non-blank line indented at least to an
    item's content column (and not a list marker) is a further paragraph of that item (CommonMark
-   5.2, rule 1): it stands under the item's text by the rule of decision 4, its leading spaces are
-   concealed while the caret is outside its paragraph, and it flows as a paragraph of the item
+   5.2, rule 1): it stands under the item's text by the rule of decision 4 (its spaces up to the
+   content column take the width of the item's prefix, revealed or not; spaces past the content
+   column are concealed while the caret is outside its paragraph), and it flows as a paragraph of the item
    (S033, decision 3, with the item's hanging indent). A line indented less than every open item's
    content column ends the list and is a top-level paragraph, as today. This applies at every depth
    (`- a` / `  - b` / (blank) / `  c`: `c` is a paragraph of `a`).
@@ -140,10 +145,9 @@ character.
 - Given `- a` / `  1. b` / `     - c`
 - Then `b` is a child of `a` and `c` a child of `b`
 
-**Scenario: deep indentation is a child**
+**Scenario: deep indentation continues the text**
 - Given `- a` / `      - b` (six spaces)
-- Then `b` is a child of `a` (depth 1), its dot after four spaces' width past the place under `a`
-  (CommonMark: indented code `- b` inside `a`; listed under "Differences from CommonMark")
+- Then the second line is no item: it continues the paragraph of `a` (CommonMark: `a - b`)
 
 **Scenario: continuation lines of nested items**
 - Given `- a` / `  - b` / `    c`
@@ -154,8 +158,9 @@ character.
 
 **Scenario: paragraphs inside an item**
 - Given `- a` / (blank) / `  b`
-- Then `b` is a paragraph of the item: it stands under `a`, its spaces are concealed while the caret
-  is elsewhere, and it shows them (still under `a`) while the caret is on it
+- Then `b` is a paragraph of the item: it stands under `a`, whether the caret is on it or elsewhere
+  (its two spaces take the width of the item's prefix); spaces past the content column (`   b`) are
+  concealed while the caret is elsewhere and shown while it is on the paragraph
 - Given `- a` / (blank) / `  b` / `  c`
 - Then `b` and `c` flow as one paragraph under `a` while the caret is outside them
 - Given `- a` / `  - b` / (blank) / `  c` or `- a` / `  - b` / (blank) / `    c`
@@ -217,8 +222,9 @@ character.
 
 ## Differences from CommonMark
 
-- A marker four or more columns past the content column of the item above is a child item, not
-  indented code (decision 3). Outside lists hitokoto has no indented code either.
+- None beyond those of S003, S052 and S053. A line four or more columns past an item's content
+  column after a blank line is indented code in CommonMark; hitokoto, which has no indented code,
+  keeps today's reading of it (no paragraph text).
 
 ## Not in this story
 
@@ -261,11 +267,15 @@ character.
 ## Tests
 
 - **Core (`tests/core/test_s055_list_indentation.cpp`, suite `S055_ListIndentation`):** one test
-  per scenario group, for example `RevealedContinuationAlignsToContentColumn`,
-  `LazyContinuationStartsAtMarker`, `NestingByContentColumn`, `OrderedAndTaskItemsNest`,
-  `DeepIndentationIsAChild`, `NestedContinuationLines`, `ParagraphsInsideAnItem`,
-  `ThingsThatEndAnItem`, `TabIndentsToPreviousSiblingsContentColumn`,
-  `ShiftTabOutdentsToParent`, `EnterOutdentsEmptyChild`, `BoundedNestingStack`.
+  per scenario group: `NestingByContentColumn`, `DotsAlternateByDepth`, `OrderedAndTaskItemsNest`,
+  `DeepIndentationContinuesTheText`, `ChildItemAlignsToTheParentsContentColumn`,
+  `RevealedContinuationAlignsToTheItemsText`, `ConcealedContinuationFlowsAsBefore`,
+  `ContinuationPastTheContentColumn`, `LazyContinuationStartsAtTheMarker`,
+  `NestedContinuationLines`, `ParagraphsInsideAnItem`, `ItemParagraphUnderlinedAtTheContentColumn`,
+  `ThingsThatEndAnItem`, `BoundedNestingStack`, `TabIndentsToThePreviousSiblingsContentColumn`,
+  `ShiftTabOutdentsToTheParent`, `WithIndentReplacesTheLeadingBlanks`,
+  `EnterOnAnEmptyChildOutdentsToTheParent`. CommonMark expectations were checked against
+  markdown-it-py 4.3.0 (mode `commonmark`) with the tasklist plugin of mdit-py-plugins 0.7.0.
 - **UI (`tst_s055_list_indentation`):** measured positions for "under the text" (proportional and
   monospace fonts, revealed and concealed), wrapped parts, children under the parent's text,
   paragraphs in items, `list.indent` from a theme, Tab, Shift+Tab and Enter through

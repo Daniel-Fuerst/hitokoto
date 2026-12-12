@@ -212,54 +212,59 @@ private slots:
         QCOMPARE(c.positionInBlock(), 0);
     }
 
+    // Changed by S055: a nested item moves to its parent's column; an item without a parent ends.
     void enterOnEmptyNestedBulletOutdentsOneLevel() {
         test::Fixture f;
-        QVERIFY(f.open(f.writeFile(QStringLiteral("enter4.md"), "  - \n")));
-        f.placeCaret(0, 4);
+        QVERIFY(f.open(f.writeFile(QStringLiteral("enter4.md"), "- a\n  - \n")));
+        f.placeCaret(1, 4);
         test::keyClick(f.editor(), Qt::Key_Return);
         f.settle();
-        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- \n"));
+        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\n- \n"));
         test::keyClick(f.editor(), Qt::Key_Return);
         f.settle();
-        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("\n"));
+        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\n\n"));
     }
 
+    // Changed by S055: Tab nests the item under the one above it (its previous sibling).
     void tabBesideBulletItemIndentsItFromAnywhereOnLine() {
         test::Fixture f;
-        QVERIFY(f.open(f.writeFile(QStringLiteral("tab1.md"), "- milk\n")));
-        f.placeCaret(0, 4);
+        QVERIFY(f.open(f.writeFile(QStringLiteral("tab1.md"), "- a\n- milk\n")));
+        f.placeCaret(1, 4);
         test::keyClick(f.editor(), Qt::Key_Tab);
         f.settle();
-        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("  - milk\n"));
+        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\n  - milk\n"));
         const QTextCursor c = f.editor()->textCursor();
         QCOMPARE(c.positionInBlock(), 6);
     }
 
     void shiftTabBesideBulletItemOutdentsItFromAnywhereOnLine() {
         test::Fixture f;
-        QVERIFY(f.open(f.writeFile(QStringLiteral("tab2.md"), "  - milk\n")));
-        f.placeCaret(0, 8);
+        QVERIFY(f.open(f.writeFile(QStringLiteral("tab2.md"), "- a\n  - milk\n")));
+        f.placeCaret(1, 8);
         test::keyClick(f.editor(), Qt::Key_Backtab);
         f.settle();
-        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- milk\n"));
+        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\n- milk\n"));
         const QTextCursor c = f.editor()->textCursor();
         QCOMPARE(c.positionInBlock(), 6);
     }
 
-    // Shift+Tab takes away one level: two spaces, or the one space there is.
+    // Changed by S055: Shift+Tab moves the item to its parent's column, however far that is; an
+    // item without a parent stays.
     void shiftTabOutdentsByTwoSpacesOrTheOneThereIs() {
-        for (const auto& [line, outdented] :
-             {std::pair{"   - milk\n", " - milk\n"}, std::pair{" - milk\n", "- milk\n"}}) {
+        for (const auto& [text, outdented] :
+             {std::pair{"- a\n   - milk\n", "- a\n- milk\n"}, std::pair{" - a\n   - milk\n", " - a\n - milk\n"},
+              std::pair{"- a\n - milk\n", "- a\n - milk\n"}}) {
             test::Fixture f;
-            QVERIFY(f.open(f.writeFile(QStringLiteral("outdent.md"), line)));
-            f.placeCaret(0, 5);
+            QVERIFY(f.open(f.writeFile(QStringLiteral("outdent.md"), text)));
+            f.placeCaret(1, 5);
             test::keyClick(f.editor(), Qt::Key_Backtab);
             f.settle();
             QCOMPARE(f.editor()->toPlainText(), QString::fromLatin1(outdented));
         }
     }
 
-    // Tab over a selection of several lines indents the bullet items in it and leaves other lines.
+    // Tab over a selection of several lines indents the bullet items in it and leaves other lines;
+    // since S055 the first item, which has no item above it, stays.
     void tabOverSeveralLinesIndentsOnlyTheItems() {
         test::Fixture f;
         QVERIFY(f.open(f.writeFile(QStringLiteral("lines.md"), "- a\nb\n- c\n")));
@@ -269,19 +274,21 @@ private slots:
         f.editor()->setTextCursor(c);
         test::keyClick(f.editor(), Qt::Key_Tab);
         f.settle();
-        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("  - a\nb\n  - c\n"));
+        QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\nb\n  - c\n"));
         test::keyClick(f.editor(), Qt::Key_Backtab);
         f.settle();
         QCOMPARE(f.editor()->toPlainText(), QStringLiteral("- a\nb\n- c\n"));
     }
 
+    // A blank line ends the item: right below it, `paragraph` would continue the item lazily and
+    // start where its marker starts (S055).
     void bulletPointsHaveDefaultIndentComparedToParagraphs() {
         test::Fixture f;
-        QVERIFY(f.open(f.writeFile(QStringLiteral("indent.md"), "- bullet\nparagraph\n")));
-        f.placeCaret(1);
+        QVERIFY(f.open(f.writeFile(QStringLiteral("indent.md"), "- bullet\n\nparagraph\n")));
+        f.placeCaret(2);
         f.settle();
         const QTextBlock bulletBlock = f.editor()->document()->firstBlock();
-        const QTextBlock paraBlock = bulletBlock.next();
+        const QTextBlock paraBlock = bulletBlock.next().next();
         f.editor()->blockLayout()->ensureBlockLayout(bulletBlock);
         f.editor()->blockLayout()->ensureBlockLayout(paraBlock);
         const qreal bulletX = bulletBlock.layout()->lineAt(0).x();

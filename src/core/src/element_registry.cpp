@@ -262,24 +262,69 @@ struct ElementRegistry::Classified {
     bool continues = false;            ///< paragraph text continuing the paragraph above
     std::uint32_t textStart = 0;       ///< where the line's paragraph text starts
     std::uint16_t paragraphAfter = 0;  ///< `BlockState::paragraph` after the line
+    ListStack listAfter;               ///< the list items open after the line (S055)
+    // S055: where the line stands in its list (see LineRender).
+    std::uint8_t itemDepth = 0;
+    std::uint32_t contentChars = 0;
+    std::uint8_t alignDepth = 0;
+    std::uint32_t alignChars = 0;
+    std::uint8_t hangDepth = 0;  ///< continuation text: 1 + depth of the item whose paragraph it continues
+    bool itemParagraph = false;  ///< the first line of a paragraph inside an item
 
     [[nodiscard]] BlockState stateAfter() const noexcept {
-        if (block) {
-            return block->stateAfter();
-        }
-        return BlockState{0, 0, paragraphAfter};
+        BlockState state = block ? block->stateAfter() : BlockState{0, 0, paragraphAfter, {}};
+        state.list = listAfter;
+        return state;
     }
 };
+
+void ElementRegistry::alignTo(Classified& c, std::u16string_view line, const ListStack& list,
+                              std::uint8_t depth) noexcept {
+    if (depth == 0) {
+        return;
+    }
+    if (const auto spaces = blocks::spacesToColumn(line, list.contents[depth - 1U])) {
+        c.alignDepth = depth;
+        c.alignChars = static_cast<std::uint32_t>(*spaces);
+    }
+}
+
+void ElementRegistry::placeItem(Classified& c, std::u16string_view line, const ListStack& list,
+                                std::uint32_t indent) noexcept {
+    // S055: an item nests in the items whose content column its marker reaches.
+    const std::uint8_t within = list.within(indent);
+    c.match.level = std::min<std::uint8_t>(within, ListStack::kMaxDepth - 1U);
+    c.itemDepth = static_cast<std::uint8_t>(c.match.level + 1U);
+    c.contentChars = static_cast<std::uint32_t>(blocks::charsToColumn(line, c.match.listContent));
+    alignTo(c, line, list, within);
+    c.listAfter.push(indent, c.match.listContent);
+}
 
 ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, BlockState state,
                                                       std::u16string_view nextLine) const noexcept {
     using Kind = Classified::Kind;
     Classified c;
+    const std::uint32_t indent = blocks::indentWidth(line);
+    const bool blank = blocks::firstNonBlank(line) == line.size();
+    // S055: the items a line lies in; a line that starts a block of its own closes the others.
+    const std::uint8_t within = state.list.within(indent);
+    const auto closeOuter = [&] {
+        c.listAfter = state.list;
+        if (!blank) {
+            c.listAfter.truncate(within);
+        }
+    };
     if (auto block = matchBlock(line, state, nextLine)) {
         c.kind = Kind::Block;
         c.block = block;
+        if (state.active()) {
+            c.listAfter = state.list;  // inside the block: its lines do not close items
+        } else {
+            closeOuter();
+        }
         return c;
     }
+    c.listAfter = state.list;
     // The paragraph above, if the line follows paragraph text (a block that was open ended above).
     const std::uint16_t above = state.active() ? 0 : state.paragraph;
     if (state.underlinable() && !state.active()) {
@@ -289,14 +334,18 @@ ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, 
             return c;
         }
     }
-    const std::uint32_t indent = blocks::indentWidth(line);
     const auto continueParagraph = [&] {
         c.kind = Kind::Text;
         c.continues = true;
         c.paragraphAfter = above;
+        // S055: the item whose paragraph it continues, and the items the line itself reaches into
+        // (fewer for a lazy line).
+        if (above != BlockState::kLazyParagraph && above > 1U) {
+            c.hangDepth = state.list.within(above - 1U);
+            alignTo(c, line, state.list, within);
+        }
         return c;
     };
-    const bool blank = blocks::firstNonBlank(line) == line.size();
     if (!blank && state.underlinable() && indent >= state.paragraph - 1U + kIndentedCode) {
         return continueParagraph();  // nothing starts this far past the content (CommonMark 4.4)
     }
@@ -304,6 +353,7 @@ ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, 
     const bool lazy = above == BlockState::kLazyParagraph || (above != 0 && indent + 1U < above);
     if (blocks::isThematicBreak(line)) {
         c.kind = Kind::Break;  // takes precedence over a list item (4.1, example 60)
+        closeOuter();
         return c;
     }
     for (const auto& element : elements_) {
@@ -314,6 +364,10 @@ ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, 
             c.kind = Kind::Element;
             c.element = element.get();
             c.match = *match;
+            closeOuter();
+            if (match->listContent != 0) {
+                placeItem(c, line, state.list, indent);
+            }
             const ParagraphRole role = element->paragraphRole(line, *match);
             c.paragraphAfter = role.kind == ParagraphRole::Kind::Opens      ? paragraphAt(role.column)
                                : role.kind == ParagraphRole::Kind::LazyText ? BlockState::kLazyParagraph
@@ -325,10 +379,14 @@ ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, 
     if (blank) {
         return c;
     }
+    closeOuter();
     const blocks::After after = above == 0 ? blocks::After::Block
                                 : lazy     ? blocks::After::Lazy
                                            : blocks::After::Paragraph;
-    switch (blocks::otherBlockStart(line, after)) {
+    // S055: a block starting inside an item is read from the item's content column on.
+    const std::uint32_t container = above == 0 && within > 0 ? state.list.contents[within - 1U] : 0;
+    const auto inner = blocks::spacesToColumn(line, container);
+    switch (blocks::otherBlockStart(inner ? line.substr(*inner) : line, after)) {
         case blocks::OtherBlock::Opaque:
             return c;
         case blocks::OtherBlock::LazyText:
@@ -337,9 +395,17 @@ ElementRegistry::Classified ElementRegistry::classify(std::u16string_view line, 
         case blocks::OtherBlock::None:
             break;
     }
+    if (above != 0) {
+        c.listAfter = state.list;  // paragraph text, lazy or not, stays in the items it continues
+        return continueParagraph();
+    }
     c.kind = Kind::Text;
-    c.continues = above != 0;
-    c.paragraphAfter = above != 0 ? above : paragraphAt(0);
+    // S055: a paragraph inside the items the line reaches into (CommonMark 5.2, rule 1).
+    c.paragraphAfter = paragraphAt(container);
+    if (within > 0) {
+        c.itemParagraph = true;
+        alignTo(c, line, state.list, within);
+    }
     return c;
 }
 
@@ -409,7 +475,7 @@ std::optional<ElementRegistry::BlockMatch> ElementRegistry::matchBlock(std::u16s
 }
 
 BlockState ElementRegistry::BlockMatch::stateAfter() const noexcept {
-    return parsed.stateAfter == 0 ? BlockState{} : BlockState{element, parsed.stateAfter};
+    return parsed.stateAfter == 0 ? BlockState{} : BlockState{element, parsed.stateAfter, 0, {}};
 }
 
 BlockState ElementRegistry::blockStateAfter(std::u16string_view line, BlockState state,
@@ -426,7 +492,7 @@ ParagraphLink ElementRegistry::paragraphLink(std::u16string_view line, BlockStat
 BlockState ElementRegistry::documentStart() const noexcept {
     for (std::size_t i = 0; i < multiLineElements_.size(); ++i) {
         if (const std::uint32_t start = multiLineElements_[i]->documentStartState(); start != 0) {
-            return {static_cast<std::uint8_t>(i + 1U), start};
+            return {static_cast<std::uint8_t>(i + 1U), start, 0, {}};
         }
     }
     return {};
@@ -500,6 +566,47 @@ std::size_t InlineScan::update(const LineRender& out) {
     return marked;
 }
 
+void ElementRegistry::renderListPlace(const Classified& c, const LineContext& context, LineRender& out) {
+    using Kind = Classified::Kind;
+    if (c.itemDepth != 0) {
+        // S055: an item stands at the list indent, its marker under its parent's content column.
+        out.itemDepth = c.itemDepth;
+        out.contentChars = c.contentChars;
+        out.alignDepth = c.alignDepth;
+        out.alignChars = c.alignChars;
+        out.listLine = true;
+        return;
+    }
+    if (c.kind != Kind::Text) {
+        return;
+    }
+    if (c.itemParagraph) {
+        out.alignDepth = c.alignDepth;
+        out.alignChars = c.alignChars;
+        out.alignToText = c.alignDepth != 0;
+        out.wrapIndent = c.alignChars;
+        out.listLine = true;
+        return;
+    }
+    if (!c.continues || c.hangDepth == 0) {
+        return;
+    }
+    out.listLine = true;
+    if (!context.paragraphRevealed) {
+        return;  // the line flows with the item's paragraph (S033)
+    }
+    // Revealed, the line stays a line: its spaces up to an item's content column take the width up
+    // to that item's text, and its window-wrapped parts hang at the text of the item it continues.
+    out.alignDepth = c.alignDepth;
+    out.alignChars = c.alignChars;
+    out.alignToText = c.alignDepth != 0;
+    if (c.alignDepth == c.hangDepth) {
+        out.wrapIndent = c.alignChars;
+    } else {
+        out.hangDepth = c.hangDepth;
+    }
+}
+
 LineRender ElementRegistry::render(std::u16string_view line, const LineContext& context) const {
     ParagraphLink link;
     return render(line, context, link);
@@ -543,6 +650,7 @@ LineRender ElementRegistry::render(std::u16string_view line, const LineContext& 
             }
             const std::size_t firstInlineRun = out.runs.size();
             runInlineElements(line, context, out);
+            renderListPlace(c, context, out);
             if (out.blockState.inParagraph()) {
                 const bool nextContinues =
                     !context.nextLine.empty() &&
@@ -550,10 +658,14 @@ LineRender ElementRegistry::render(std::u16string_view line, const LineContext& 
                 if (c.continues && !context.paragraphRevealed && out.blockState.underlinable()) {
                     out.wrapIndent = static_cast<std::uint32_t>(out.blockState.paragraph - 1U);
                 }
-                if ((c.continues || nextContinues) && !context.paragraphRevealed && c.kind == Kind::Text) {
+                if ((c.continues || nextContinues || c.itemParagraph) && !context.paragraphRevealed &&
+                    c.kind == Kind::Text) {
+                    // S055: the first line of a paragraph inside an item keeps the spaces that
+                    // align it under the item's text; only those past the content column go.
+                    const std::uint32_t from = c.continues ? 0 : out.alignChars;
                     const auto firstNb = static_cast<std::uint32_t>(blocks::firstNonBlank(line));
-                    if (firstNb > 0) {
-                        out.hidden.push_back({{0, firstNb}, HideMode::Collapse});
+                    if (firstNb > from && (c.continues || nextContinues || from > 0)) {
+                        out.hidden.push_back({{from, firstNb - from}, HideMode::Collapse});
                     }
                 }
                 if (nextContinues) {

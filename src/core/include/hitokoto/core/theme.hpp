@@ -154,6 +154,12 @@ struct TaskTokens {
     friend bool operator==(const TaskTokens&, const TaskTokens&) = default;
 };
 
+/// Tokens of `[list]` (S055); resolved by listStyle().
+struct ListTokens {
+    std::optional<double> indent;
+    friend bool operator==(const ListTokens&, const ListTokens&) = default;
+};
+
 /// Every value the UI uses for colours, fonts, radii and spacing. Hard-coded styling values
 /// in UI code are bugs; add a token instead.
 struct Theme {
@@ -200,6 +206,7 @@ struct Theme {
     SwitchTokens toggleSwitch;  ///< `[switch]`; `switch` is a C++ keyword
     SettingsSectionTokens settingsSection;
     TaskTokens task;
+    ListTokens list;
 
     friend bool operator==(const Theme&, const Theme&) = default;
 };
@@ -394,6 +401,12 @@ struct TaskStyle {
     friend bool operator==(const TaskStyle&, const TaskStyle&) = default;
 };
 
+/// Resolved geometry of list items (S055).
+struct ListStyle {
+    double indent = 2;  ///< space before a top-level item, in average character widths of the editor font
+    friend bool operator==(const ListStyle&, const ListStyle&) = default;
+};
+
 /// Resolved look of the number of an ordered list item (S053).
 struct OrderedListStyle {
     Color text;    ///< the number while the line is concealed
@@ -420,6 +433,8 @@ struct OrderedListStyle {
 [[nodiscard]] SettingsSectionStyle settingsSectionStyle(const Theme& theme);
 /// S052: the checkbox of a task item and the text of a checked one.
 [[nodiscard]] TaskStyle taskStyle(const Theme& theme);
+/// S055: the indent of list items.
+[[nodiscard]] ListStyle listStyle(const Theme& theme);
 
 /// All tokens of the theme format, in documentation order.
 std::span<const ThemeTokenInfo> themeTokens();

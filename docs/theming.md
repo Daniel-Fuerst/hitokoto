@@ -291,6 +291,7 @@ follows the general tokens above.
 | `task.gap` | number (px) | Space between the box and the text, 0 to 32 | 6 |
 | `task.done-text` | color | Text of a checked task item | `colors.text-muted` |
 | `task.done-strikethrough` | number | 1 = a line through the text of a checked task item, 0 = none | 1 |
+| `list.indent` | number | Space before a top-level list item, in average character widths of the editor font, 0 to 8 | 2 |
 
 A thematic break (`---`, `***`, `___`) is a line across the text column, centred vertically in its block.
 Setext headings (text underlined with `===` or `---`) add no tokens: their lines use the heading
@@ -332,6 +333,13 @@ is drawn in `task.background` with a `task.border` border, a checked one in `tas
 and `task.checked-border` with a tick in `task.check` as thick as the border (at least 1.5 px). The
 text of a checked item takes `task.done-text` and, unless `task.done-strikethrough` is 0, a line
 through it.
+
+List items (bullets, ordered and task items, S055) start `list.indent` average character widths of
+the editor font to the right of a paragraph. A line inside an item stands under the item's text: its
+leading spaces up to the item's content column take the width of the item's prefix (indentation,
+dot, number or box and the space after it), whether the caret is on it or not; a nested item's
+marker stands under its parent's content column. These widths come from the item's own line, so the
+tokens of the bullet, the number and the box decide them; no further tokens.
 
 The sections of the settings flyout (S048, such as **Appearance** and **Feel**) start with a heading
 row: the heading in `settings-section.text` and `settings-section.weight` (UI font), then, after
