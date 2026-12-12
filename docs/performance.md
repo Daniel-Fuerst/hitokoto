@@ -77,6 +77,13 @@ so keys are not affected (above); only the time until the last line is styled gr
 the prefix without the layout (from the formats and hidden ranges) would remove it, at the price
 of a second width calculation beside Qt's.
 
+The first version of the list state (12 levels, two-byte columns: `BlockState` of 60 bytes, 12
+before) doubled `s028_step_median_ms` on the CI runner (2.6 to 5.2 ms): the find bar keeps a
+`BlockState` per line in the array whose match counts it sums on every next match (10 MB, 437,000
+lines). With 8 levels of one-byte columns (28 bytes) and the states in an array of their own, a
+probe of 200 next matches in the same document took a median of 1.1 ms against 1.4 ms on main;
+`registry.render` over its 600,000 lines takes 48 ms against 43 ms on main.
+
 ### 2026-11-22, development VM, the shortcuts of EditorFormats::ranges (release build, offscreen, Qt 6.12.0)
 
 `EditorFormats::ranges()` takes seven shortcuts beside its general path: three for whole lines

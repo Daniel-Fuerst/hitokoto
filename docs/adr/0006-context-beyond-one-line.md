@@ -125,11 +125,15 @@ and the walk over block states must stay cheap (S021).
 ## Implementation (S055, 2026-12-12)
 
 - `BlockState::list` (a `ListStack`) holds the marker and content columns of the open list items,
-  at most 12; it is carried from line to line like `paragraph`, through lines inside a block too.
-  A line that starts a block of its own keeps the items whose content column it reaches and closes
-  the others (CommonMark 5.2); blank lines, setext underlines and continuation lines keep them all.
-  An item's depth is the number of items it lies in, so `renderDocument()` and the lazy UI agree
-  by the state alone. When 12 items are open, a deeper item replaces the deepest one.
+  at most 8, one byte each; it is carried from line to line like `paragraph`, through lines inside a
+  block too. A line that starts a block of its own keeps the items whose content column it reaches
+  and closes the others (CommonMark 5.2); blank lines, setext underlines and continuation lines keep
+  them all. An item's depth is the number of items it lies in, so `renderDocument()` and the lazy UI
+  agree by the state alone. When 8 items are open, a deeper item replaces the deepest one; an item
+  whose content column lies past column 255 opens no level. The bounds keep `BlockState` at 28
+  bytes (12 before S055): the first version (12 levels of two-byte columns, 60 bytes) made the find
+  bar's per-line array five times larger and its next match twice as slow (benchmark gate,
+  `s028_step_median_ms`). The find bar now keeps the line states apart from its match counts.
 - `LineRender` names a line's list place: the item it opens (`itemDepth`, `contentChars`), the item
   whose prefix its leading spaces stand for (`alignDepth`, `alignChars`, `alignToText` for the text
   after a box), and the item whose text a lazy line's wrapped parts hang at (`hangDepth`).

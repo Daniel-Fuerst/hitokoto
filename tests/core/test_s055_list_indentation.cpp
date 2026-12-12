@@ -234,6 +234,16 @@ TEST(S055_ListIndentation, ThingsThatEndAnItem) {
     EXPECT_EQ(showAll({u"- a", u"  ---"})[0].headingLevel, 2U);  // as today (S023, S053)
 }
 
+// An item whose content column lies past ListStack::kMaxColumn opens no level: what is indented
+// under it counts to the items around it, so the state stays a byte per column.
+TEST(S055_ListIndentation, ItemPastTheLastKeptColumnOpensNoLevel) {
+    const std::u16string far(ListStack::kMaxColumn, u' ');
+    // Blank lines between, so that the far lines start items (after text they would continue it).
+    EXPECT_EQ(depths({u"- a", u"", u"  " + far + u"- b", u"", u"  " + far + u"  - c", u"", u"  - d"}),
+              (std::vector<int>{0, -1, 1, -1, 1, -1, 1}));
+    EXPECT_EQ(entering({u"- a", u"", u"  " + far + u"- b", u""}).back().list.depth, 1U);
+}
+
 TEST(S055_ListIndentation, BoundedNestingStack) {
     Lines lines;
     for (std::size_t i = 0; i < 40; ++i) {

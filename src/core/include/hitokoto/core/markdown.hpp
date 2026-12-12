@@ -134,13 +134,16 @@ struct Decoration {
 
 /// The list items open around a line (S055, ADR 0006): for each, the column of its marker and its
 /// content column (CommonMark 5.2), outermost first. A line indented to an item's content column
-/// belongs to it; content columns grow from one item to the next inside it. Bounded: an item nested
-/// deeper than `kMaxDepth` takes the place of the deepest one kept, so the state stays small.
+/// belongs to it; content columns grow from one item to the next inside it. Bounded, so that the
+/// state every line keeps stays small (the find bar keeps one per line, S028): an item nested
+/// deeper than `kMaxDepth` takes the place of the deepest one kept, and an item whose content
+/// column lies past `kMaxColumn` opens no level (the lines in it count to the items around it).
 struct ListStack {
-    static constexpr std::size_t kMaxDepth = 12;
-    std::array<std::uint16_t, kMaxDepth> markers{};   ///< marker column of each open item
-    std::array<std::uint16_t, kMaxDepth> contents{};  ///< content column of each open item
-    std::uint8_t depth = 0;                           ///< open items
+    static constexpr std::size_t kMaxDepth = 8;
+    static constexpr std::uint32_t kMaxColumn = 0xFF;
+    std::array<std::uint8_t, kMaxDepth> markers{};   ///< marker column of each open item
+    std::array<std::uint8_t, kMaxDepth> contents{};  ///< content column of each open item
+    std::uint8_t depth = 0;                          ///< open items
 
     /// How many open items a line indented `indent` columns lies in (their content column is at or
     /// before it).
@@ -161,10 +164,12 @@ struct ListStack {
     }
     /// Opens an item inside the open ones (or in place of the deepest, when full).
     void push(std::uint32_t marker, std::uint32_t content) noexcept {
-        constexpr std::uint32_t kMaxColumn = 0xFFFF;
+        if (content > kMaxColumn) {
+            return;
+        }
         const std::uint8_t at = depth < kMaxDepth ? depth : static_cast<std::uint8_t>(kMaxDepth - 1U);
-        markers[at] = static_cast<std::uint16_t>(std::min(marker, kMaxColumn));
-        contents[at] = static_cast<std::uint16_t>(std::min(content, kMaxColumn));
+        markers[at] = static_cast<std::uint8_t>(marker);
+        contents[at] = static_cast<std::uint8_t>(content);
         depth = static_cast<std::uint8_t>(at + 1U);
     }
     friend bool operator==(const ListStack&, const ListStack&) = default;
