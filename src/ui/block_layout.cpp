@@ -228,6 +228,36 @@ qreal BlockLayout::bulletIndent() const {
     return std::round(averageCharWidth_ * 2.0);
 }
 
+bool BlockLayout::changeGapOnly(const QTextBlock& block, int oldEnd, int newEnd) {
+    // S056: a line that becomes a gap or stops being one, with no flow before or after, changes only
+    // its own height; its text, its neighbours and the estimate of the next line stay as they are.
+    // Through the flow chain of setParagraphFlow(), every gap on screen laid out itself and the line
+    // after it again (a quarter more layouts for the first screen of a file of short sections), and
+    // every gap off screen estimated the line after it.
+    const bool gapOnly = (oldEnd == kGapBits && newEnd == 0) || (oldEnd == 0 && newEnd == kGapBits);
+    if (!gapOnly || sharesLineWithPrevious(block) || (block.next().isValid() && sharesLineWithPrevious(block.next()))) {
+        return false;
+    }
+    if (!block.isVisible() || reservedHeight(block) > 0) {
+        return true;
+    }
+    const bool laidOut = block.layout()->lineCount() > 0;
+    if (!inSync()) {
+        deferred_.push_back(block);
+        deferredRepaint_ = deferredRepaint_ || laidOut;
+        return true;
+    }
+    setHeight(block.blockNumber(), advanceOf(block), batch_ == 0);
+    if (laidOut) {
+        if (batch_ > 0) {
+            batchNeedsRepaint_ = true;
+        } else {
+            emit update();
+        }
+    }
+    return true;
+}
+
 void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak, bool gap) {
     if (!block.isValid()) {
         return;
@@ -239,31 +269,7 @@ void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bo
     if (updated != state) {
         const_cast<QTextBlock&>(block).setUserState(updated);
     }
-    // S056: a line that becomes a gap or stops being one, with no flow before or after, changes only
-    // its own height; its text, its neighbours and the estimate of the next line stay as they are.
-    // Through the flow chain below, every gap on screen laid out itself and the line after it again
-    // (a quarter more layouts for the first screen of a file of short sections), and every gap off
-    // screen estimated the line after it.
-    const bool gapOnly = (oldEnd == kGapBits && newEnd == 0) || (oldEnd == 0 && newEnd == kGapBits);
-    if (gapOnly && !sharesLineWithPrevious(block) &&
-        !(block.next().isValid() && sharesLineWithPrevious(block.next()))) {
-        if (!block.isVisible() || reservedHeight(block) > 0) {
-            return;
-        }
-        const bool laidOut = block.layout()->lineCount() > 0;
-        if (!inSync()) {
-            deferred_.push_back(block);
-            deferredRepaint_ = deferredRepaint_ || laidOut;
-            return;
-        }
-        setHeight(block.blockNumber(), advanceOf(block), batch_ == 0);
-        if (laidOut) {
-            if (batch_ > 0) {
-                batchNeedsRepaint_ = true;
-            } else {
-                emit update();
-            }
-        }
+    if (changeGapOnly(block, oldEnd, newEnd)) {
         return;
     }
     const bool flowChanged = oldEnd != newEnd;

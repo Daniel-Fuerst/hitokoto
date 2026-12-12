@@ -146,6 +146,9 @@ private:
     /// O2): as the styler set it once the block before is styled; before that, when both blocks have
     /// text, as most consecutive lines of Markdown are lines of one paragraph.
     [[nodiscard]] bool estimatedGap(const QTextBlock& block) const;
+    /// S056: setParagraphFlow() for a line that only becomes a gap or stops being one; false if
+    /// the change is more than that.
+    bool changeGapOnly(const QTextBlock& block, int oldEnd, int newEnd);
     [[nodiscard]] bool estimatedToFlowOn(const QTextBlock& block) const;
     /// Lays out the lines of `block` (wrapping at the available width) and returns its height.
     qreal layoutBlock(const QTextBlock& block) const;
