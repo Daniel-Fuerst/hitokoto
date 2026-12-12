@@ -198,8 +198,9 @@ Lines are separated by ` / `; `␣` is a space. "Concealed" means the caret is n
   `S056_BlankLinesParagraphSpacing`):** one test per rule and scenario group, for example
   `FirstBlankLineAfterAParagraphIsAGap`, `FurtherBlankLinesStayVisible`,
   `BlankLineWithSpacesIsAGap`, `GapAfterEveryKindOfBlock`, `BlankLinesInsideBlocksAreContent`,
-  `LeadingBlankLinesAreNoGap`, `LineBelowATableKeepsS018`, `RevealedGapIsAnEmptyLine`,
-  `ThemeTokenAndFallback`.
+  `LeadingBlankLinesAreNoGap`, `GapAtTheEndOfTheDocument`, `LineBelowATableIsItsGap`,
+  `CaretAloneOpensTheGap`, `SelectionLeavesTheGapClosed`, `EditsChangeWhichLineIsAGap`,
+  `LineContextDecidesTheGap`, `ThemeTokenAndFallback`.
 - **UI (`tst_s056_blank_lines_paragraph_spacing`):** the gap's height with and without the token,
   margins adding up, caret moves and clicks onto a gap and away (keys through `test::keyClick`),
   content kept still, a selection that leaves the gap closed, restyling in the same keystroke, the
@@ -208,3 +209,37 @@ Lines are separated by ` / `; `␣` is a space. "Concealed" means the caret is n
 - **Benchmarks:** `S056_*` as described above.
 - Existing UI tests that measure the distance between two paragraphs or count a blank line's height
   are changed to the new expectation, each named in the commit.
+
+## Implementation
+
+- **Core:** `LineRender::gap` marks a concealed gap line; its spaces and tabs are hidden
+  (`HideMode::Collapse`). `ElementRegistry::render` makes a blank line no element claims a gap when
+  `LineContext::afterBlock` (the line above is not blank) and not `LineContext::revealedAlone` (the
+  revealed lines are this one alone). `renderDocument` sets both. The block state is unchanged: the
+  line above is all the rule needs, so no state has to carry it.
+- **Theme:** `[paragraph]` `spacing` (`ParagraphTokens`, `paragraphStyle()`); the core leaves it
+  unset when the theme does, and `BlockLayout::gapHeight()` takes half the line height of the
+  document's default font then.
+- **Layout:** a gap keeps its laid-out line, so keys, clicks and the input method work on it as on
+  any line, but `BlockLayout` gives the block the gap's height and clips its painting (a selection,
+  the caret of a selection's end) to it. The gap is recorded in the user state as both bits of how
+  a line ends (soft or hard break), which no other line can have, so blank lines carry no
+  `BlockData` (the bits 0 to 30 were all taken).
+- **Styler:** a blank line is rendered with `afterBlock` from the line above and `revealedAlone`
+  from the revealed range. Edits restyle the line below already (S018); a line that stays revealed
+  but changes between the caret alone and a selection is restyled in `setRevealed`.
+- **The caret on a gap:** the gap opens downwards, so the line above and the gap's top stay where
+  they were and the text below moves by the difference between a line and the gap.
+- **Known consequence:** a file that ends in a line ending has an empty last block in the editor;
+  after a block it is a gap like any blank line, so the document ends half a line shorter, and the
+  line opens when the caret goes there (Ctrl+End, Down from the last line).
+- **Existing tests changed:** `tst_s009_concealment` (`thematicBreaksAndSetextHeadingsWhileWalking`,
+  `frontMatterWhileWalking`, `flowingParagraphsWhileWalking`: their blank lines and empty last line
+  are gaps that open under the caret), `tst_s019_editor_surface` (`layoutErrors` knows a gap's
+  height), `test_s005_theme` (the fallback "half the line height of the editor font" resolves to
+  nothing in the core).
+- **Benchmark:** `s056_gap_typing_*` types a character and Backspace in turn on an opened gap in
+  the middle of the 10 MB document (p95 16 ms, maximum 50 ms hard).
+  Release build on the development machine (Linux, offscreen), 2026-12-12: gap typing median
+  0.67 ms, p95 0.70 ms, highest 0.98 ms; typing in the 10 MB document p95 0.83 ms, highest 2.8 ms;
+  every budget of the run ok. Not compared with main on the same machine; the gate in CI does that.
