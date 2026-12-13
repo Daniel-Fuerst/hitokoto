@@ -165,25 +165,31 @@ private slots:
             "last line\n";          // 17
         const QList<int> breaks = {4, 6, 8, 13, 14};
         const QMap<int, std::pair<int, int>> underlines = {{11, {9, 10}}, {16, {15, 15}}};
-        const QList<int> plain = {0, 1, 2};
+        const QList<int> plain = {0, 2};
+        // S056: the blank lines 1 and 12 and the empty last line 18 are gaps, open while the caret
+        // is on them.
+        const QList<int> gaps = {1, 12, 18};
         test::Fixture f;
         QVERIFY(f.open(f.writeFile(QStringLiteral("breaks.md"), document)));
-        f.placeCaret(12);
-        f.settle();
         auto* editor = f.editor();
         auto& styler = editor->styler();
         const auto* doc = editor->document();
-        std::vector<QRectF> concealedGeometry;
-        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
-            concealedGeometry.push_back(editor->blockLayout()->blockBoundingRect(b));
-        }
+        const auto geometryWithCaretOn = [&](int line) {
+            f.placeCaret(line);
+            f.settle();
+            std::vector<QRectF> geometry;
+            for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+                geometry.push_back(editor->blockLayout()->blockBoundingRect(b));
+            }
+            return geometry;
+        };
+        const std::vector<QRectF> concealedGeometry = geometryWithCaretOn(0);
         // S033: the two-line setext heading at 9-10 flows while the caret is outside 9..11 and
         // expands to its two source lines while the caret is on 9..11.
-        f.placeCaret(9);
-        f.settle();
-        std::vector<QRectF> revealedHeadingGeometry;
-        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
-            revealedHeadingGeometry.push_back(editor->blockLayout()->blockBoundingRect(b));
+        const std::vector<QRectF> revealedHeadingGeometry = geometryWithCaretOn(9);
+        QMap<int, std::vector<QRectF>> openGapGeometry;
+        for (const int gap : gaps) {
+            openGapGeometry.insert(gap, geometryWithCaretOn(gap));
         }
         f.placeCaret(12);
         f.settle();
@@ -195,8 +201,9 @@ private slots:
             test::keyClick(editor, kKeys.at(rng.bounded(static_cast<quint32>(kKeys.size()))));
             f.settle();
             const int caretLine = editor->textCursor().blockNumber();
-            const auto& expectedGeometry =
-                (caretLine >= 9 && caretLine <= 11) ? revealedHeadingGeometry : concealedGeometry;
+            const auto& expectedGeometry = (caretLine >= 9 && caretLine <= 11) ? revealedHeadingGeometry
+                                           : gaps.contains(caretLine)          ? openGapGeometry[caretLine]
+                                                                               : concealedGeometry;
             for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
                 const int n = b.blockNumber();
                 const auto render = styler.renderFor(b);
@@ -213,6 +220,9 @@ private slots:
                 }
                 if (plain.contains(n)) {
                     QVERIFY2(render.empty(), qPrintable(where + QStringLiteral(": plain")));
+                }
+                if (gaps.contains(n)) {
+                    QVERIFY2(render.gap == (n != caretLine), qPrintable(where + QStringLiteral(": gap")));
                 }
                 QVERIFY2(
                     editor->blockLayout()->blockBoundingRect(b) == expectedGeometry.at(static_cast<std::size_t>(n)),
@@ -274,6 +284,9 @@ private slots:
                          qPrintable(where + QStringLiteral(": caret on a concealed line")));
             }
             for (int n = kClose + 1; n < doc->blockCount(); ++n) {
+                if (n == caretLine && doc->findBlockByNumber(n).text().isEmpty()) {
+                    continue;  // S056: the empty last line is a gap, open while the caret is on it
+                }
                 const QRectF r = rectOf(n);
                 const QRectF c = concealed.at(static_cast<std::size_t>(n));
                 QVERIFY2(r.height() == c.height(),
@@ -684,7 +697,8 @@ private slots:
                     QVERIFY(!r.flowsToNext);
                     QVERIFY(!editor->blockLayout()->sharesLineWithPrevious(b));
                 }
-            } else {
+            } else if (!block.text().isEmpty()) {
+                // S056: on the blank lines 5 and 8 and the empty last line, a gap opens.
                 for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
                     QCOMPARE(editor->blockLayout()->blockBoundingRect(b),
                              concealedGeometry.at(static_cast<std::size_t>(b.blockNumber())));

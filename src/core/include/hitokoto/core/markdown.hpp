@@ -214,8 +214,11 @@ struct LineRender {
     bool mathDelimiter = false;        ///< opening or closing `$$` line of a display math block (S044)
     bool flowsToNext = false;          ///< soft line break: the next line continues this paragraph (S033)
     bool hardBreak = false;            ///< hard line break (2+ spaces or `\`) before the next paragraph line (S033)
-    BlockState blockState;             ///< state to pass when rendering the next line
-    std::vector<TableCell> cells;      ///< cells of a table header or body row
+    /// S056: the first blank line after a block, concealed: its spaces and tabs are hidden and the UI
+    /// lays it out with the height of `paragraph.spacing` instead of a line's.
+    bool gap = false;
+    BlockState blockState;         ///< state to pass when rendering the next line
+    std::vector<TableCell> cells;  ///< cells of a table header or body row
     std::vector<StyleRun> runs;
     std::vector<InlineStyleRun> inlineStyles;
     std::vector<HiddenRange> hidden;
@@ -239,7 +242,7 @@ struct LineRender {
     bool listLine = false;           ///< the line is part of a list: it starts at the list indent (S003)
     [[nodiscard]] bool empty() const noexcept {
         return headingLevel == 0 && !codeBlock && !fenceLine && !table && !thematicBreak && setextUnderline == 0 &&
-               !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && runs.empty() &&
+               !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && !gap && runs.empty() &&
                inlineStyles.empty() && hidden.empty() && decorations.empty() && links.empty() && math.empty() &&
                opaqueSpans.empty() && inlineContexts.empty() && wrapIndent == 0 && doneText.length == 0 &&
                itemDepth == 0 && alignDepth == 0 && hangDepth == 0 && !listLine;
@@ -263,6 +266,12 @@ struct LineContext {
     /// S033: line after `nextLine` in the document (so `render` can tell whether `nextLine` opens a
     /// pipe table or continues this paragraph).
     std::u16string_view nextNextLine{};
+    /// S056: the line above exists and is not blank (it belongs to a block), so a blank line here is
+    /// a gap.
+    bool afterBlock = false;
+    /// S056: the revealed lines are this line alone (the caret, or a selection within the line). Only
+    /// then is a gap opened; a selection over other lines leaves it closed (decision 3).
+    bool revealedAlone = false;
 
     LineContext(bool showSource = false, BlockState state = {}, std::u16string_view next = {}, std::uint8_t setext = 0,
                 bool showParagraph = false, std::u16string_view nextNext = {})

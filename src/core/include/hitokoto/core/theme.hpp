@@ -87,6 +87,12 @@ struct ThematicBreakTokens {
     friend bool operator==(const ThematicBreakTokens&, const ThematicBreakTokens&) = default;
 };
 
+/// Tokens of `[paragraph]` (S056); resolved by paragraphStyle().
+struct ParagraphTokens {
+    std::optional<double> spacing;
+    friend bool operator==(const ParagraphTokens&, const ParagraphTokens&) = default;
+};
+
 /// Tokens of `[ordered-list]` (S053); resolved by orderedListStyle().
 struct OrderedListTokens {
     std::optional<Color> text, marker;
@@ -198,6 +204,7 @@ struct Theme {
     LinkTokens link;
     MathTokens math;
     ThematicBreakTokens thematicBreak;
+    ParagraphTokens paragraph;
     OrderedListTokens orderedList;
     PropertiesTokens properties;
     ToolbarTokens toolbar;
@@ -299,6 +306,14 @@ struct ThematicBreakStyle {
     double margin = 0;       ///< space above and below the line
     Color marker;            ///< characters when revealed
     friend bool operator==(const ThematicBreakStyle&, const ThematicBreakStyle&) = default;
+};
+
+/// Resolved spacing between blocks (S056).
+struct ParagraphStyle {
+    /// Height of a gap, the blank line after a block; unset = half the line height of the editor
+    /// font, which only the UI can measure.
+    std::optional<double> spacing;
+    friend bool operator==(const ParagraphStyle&, const ParagraphStyle&) = default;
 };
 
 /// Resolved look of the properties block of front matter (S024).
@@ -424,6 +439,7 @@ struct OrderedListStyle {
 [[nodiscard]] LinkStyle linkStyle(const Theme& theme);
 [[nodiscard]] MathStyle mathStyle(const Theme& theme);
 [[nodiscard]] ThematicBreakStyle thematicBreakStyle(const Theme& theme);
+[[nodiscard]] ParagraphStyle paragraphStyle(const Theme& theme);
 [[nodiscard]] OrderedListStyle orderedListStyle(const Theme& theme);
 [[nodiscard]] PropertiesStyle propertiesStyle(const Theme& theme);
 [[nodiscard]] ToolbarStyle toolbarStyle(const Theme& theme);

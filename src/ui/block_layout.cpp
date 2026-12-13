@@ -278,24 +278,51 @@ void BlockLayout::setListPlace(const QTextBlock& block, bool listLine, qreal han
     emit update();
 }
 
-void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak) {
+bool BlockLayout::changeGapOnly(const QTextBlock& block, int oldEnd, int newEnd) {
+    // S056: a line that becomes a gap or stops being one, with no flow before or after, changes only
+    // its own height; its text, its neighbours and the estimate of the next line stay as they are.
+    // Through the flow chain of setParagraphFlow(), every gap on screen laid out itself and the line
+    // after it again (a quarter more layouts for the first screen of a file of short sections), and
+    // every gap off screen estimated the line after it.
+    const bool gapOnly = (oldEnd == kGapBits && newEnd == 0) || (oldEnd == 0 && newEnd == kGapBits);
+    if (!gapOnly || sharesLineWithPrevious(block) || (block.next().isValid() && sharesLineWithPrevious(block.next()))) {
+        return false;
+    }
+    if (!block.isVisible() || reservedHeight(block) > 0) {
+        return true;
+    }
+    const bool laidOut = block.layout()->lineCount() > 0;
+    if (!inSync()) {
+        deferred_.push_back(block);
+        deferredRepaint_ = deferredRepaint_ || laidOut;
+        return true;
+    }
+    setHeight(block.blockNumber(), advanceOf(block), batch_ == 0);
+    if (laidOut) {
+        if (batch_ > 0) {
+            batchNeedsRepaint_ = true;
+        } else {
+            emit update();
+        }
+    }
+    return true;
+}
+
+void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak, bool gap) {
     if (!block.isValid()) {
         return;
     }
     const int state = block.userState() < 0 ? 0 : block.userState();
-    const bool oldFlows = (state & kFlowsToNextBit) != 0;
-    const bool oldHard = (state & kHardBreakBit) != 0;
-    int updated = state & ~(kFlowsToNextBit | kHardBreakBit);
-    if (flowsToNext) {
-        updated |= kFlowsToNextBit;
-    }
-    if (hardBreak) {
-        updated |= kHardBreakBit;
-    }
+    const int oldEnd = state & kGapBits;
+    const int newEnd = gap ? kGapBits : flowsToNext ? kFlowsToNextBit : hardBreak ? kHardBreakBit : 0;
+    const int updated = (state & ~kGapBits) | newEnd;
     if (updated != state) {
         const_cast<QTextBlock&>(block).setUserState(updated);
     }
-    const bool flowChanged = (oldFlows != flowsToNext) || (oldHard != hardBreak);
+    if (changeGapOnly(block, oldEnd, newEnd)) {
+        return;
+    }
+    const bool flowChanged = oldEnd != newEnd;
     // The estimates of this block and of the next follow the flow (estimatedToFlowOn).
     for (const QTextBlock& b : {block, block.next()}) {
         if (b.isValid() && b.layout()->lineCount() == 0 && b.isVisible() && reservedHeight(b) <= 0) {
@@ -345,11 +372,44 @@ void BlockLayout::setParagraphFlow(const QTextBlock& block, bool flowsToNext, bo
 }
 
 bool BlockLayout::flowsToNext(const QTextBlock& block) const {
-    return block.isValid() && block.userState() >= 0 && (block.userState() & kFlowsToNextBit) != 0;
+    return block.isValid() && block.userState() >= 0 && (block.userState() & kGapBits) == kFlowsToNextBit;
 }
 
 bool BlockLayout::hardBreak(const QTextBlock& block) const {
-    return block.isValid() && block.userState() >= 0 && (block.userState() & kHardBreakBit) != 0;
+    return block.isValid() && block.userState() >= 0 && (block.userState() & kGapBits) == kHardBreakBit;
+}
+
+bool BlockLayout::isGap(const QTextBlock& block) const {
+    return block.isValid() && block.userState() >= 0 && (block.userState() & kGapBits) == kGapBits;
+}
+
+void BlockLayout::setGapSpacing(std::optional<qreal> spacing) {
+    if (spacing == gapSpacing_) {
+        return;
+    }
+    gapSpacing_ = spacing;
+    if (!inSync()) {
+        return;  // the heights are taken when the change of the document is applied
+    }
+    // Only the gaps change height; one pass over the blocks reads their user state.
+    bool changed = false;
+    for (QTextBlock b = document()->begin(); b.isValid(); b = b.next()) {
+        if (isGap(b) && b.isVisible() && reservedHeight(b) <= 0) {
+            setHeight(b.blockNumber(), heightOf(b), batch_ == 0);
+            changed = true;
+        }
+    }
+    if (changed) {
+        if (batch_ > 0) {
+            batchNeedsRepaint_ = true;
+        } else {
+            emit update();
+        }
+    }
+}
+
+qreal BlockLayout::gapHeight() const {
+    return gapSpacing_.value_or(lineSpacing_ / 2);
 }
 
 bool BlockLayout::sharesLineWithPrevious(const QTextBlock& block) const {
@@ -420,6 +480,9 @@ qreal BlockLayout::estimatedHeight(const QTextBlock& block) const {
     if (const qreal reserved = reservedHeight(block); reserved > 0) {
         return reserved;
     }
+    if (isGap(block) || estimatedGap(block)) {
+        return spaceAbove(block) + gapHeight() + spaceBelow(block);
+    }
     const qreal textWidth = textCharWidth_ * block.length();
     // A block that goes on in the line of the block before takes its share of lines; one that starts a
     // line takes that line at least (S033, review O2: a line each made the scroll range of flowing
@@ -427,6 +490,17 @@ qreal BlockLayout::estimatedHeight(const QTextBlock& block) const {
     const qreal lines = estimatedToFlowOn(block) ? textWidth / availableWidth()
                                                  : std::max<qreal>(1.0, std::ceil(textWidth / availableWidth()));
     return lines * lineSpacing_ + spaceAbove(block) + spaceBelow(block);
+}
+
+bool BlockLayout::estimatedGap(const QTextBlock& block) const {
+    // S056: not styled yet, an empty line below a line with text is most likely a gap. Estimated
+    // as a full line, every such line would change height once styled, each time with a signal to
+    // the view. Only the lengths are read, as in estimatedToFlowOn().
+    if (block.userState() >= 0 && (block.userState() & kStyleMask) != 0) {
+        return false;
+    }
+    const QTextBlock prev = block.previous();
+    return block.length() == 1 && prev.isValid() && prev.length() > 1;
 }
 
 bool BlockLayout::estimatedToFlowOn(const QTextBlock& block) const {
@@ -761,6 +835,11 @@ qreal BlockLayout::heightOf(const QTextBlock& block) const {
     if (const qreal reserved = reservedHeight(block); reserved > 0) {
         return reserved;
     }
+    if (isGap(block)) {
+        // S056: the gap's line is laid out (the caret and clicks land on it) but the block is only
+        // as high as the gap; painting clips the line to it.
+        return spaceAbove(block) + gapHeight() + spaceBelow(block);
+    }
     const QTextLayout* layout = block.layout();
     if (layout->lineCount() == 0) {
         return estimatedHeight(block);
@@ -1027,6 +1106,13 @@ void BlockLayout::draw(QPainter* painter, const PaintContext& context) {
         QTextLayout* layout = block.layout();
         const int start = block.position();
         const int length = block.length();
+        // S056: a gap's line is higher than the gap; its selection and a caret of a selection's end
+        // stay inside the gap.
+        const bool gap = isGap(block);
+        if (gap) {
+            painter->save();
+            painter->setClipRect(rect.intersected(clip), Qt::IntersectClip);
+        }
 
         QList<QTextLayout::FormatRange> selections;
         for (const Selection& selection : context.selections) {
@@ -1058,6 +1144,9 @@ void BlockLayout::draw(QPainter* painter, const PaintContext& context) {
             const int position = cursor < -1 ? layout->preeditAreaPosition() - (cursor + 2) : cursor - start;
             painter->setPen(context.palette.color(QPalette::Text));
             layout->drawCursor(painter, rect.topLeft(), position, cursorWidth_);
+        }
+        if (gap) {
+            painter->restore();
         }
     }
 }

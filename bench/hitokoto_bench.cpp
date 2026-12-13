@@ -716,6 +716,29 @@ std::vector<double> measureBreakTyping(ui::MainWindow& w, int keys) {
     return samples;
 }
 
+/// S056: key-to-paint of typing on a blank line after a paragraph in the middle of the 10 MB
+/// document, the caret alone on it (the gap opened): a character and Backspace in turn, so the line
+/// changes between paragraph text and an opened gap and its neighbours are restyled on every key.
+std::vector<double> measureGapTyping(ui::MainWindow& w, int keys) {
+    ui::EditorWidget* e = w.editor();
+    QTextBlock gap = blockWithText(e->document(), QStringLiteral("Lorem ipsum"), true).next();
+    e->setTextCursor(QTextCursor(gap));
+    QCoreApplication::processEvents();
+    std::vector<double> samples;
+    for (int i = 0; i < keys; ++i) {
+        QElapsedTimer t;
+        t.start();
+        if (i % 2 == 0) {
+            test::keyClick(e, 'x');
+        } else {
+            test::keyClick(e, Qt::Key_Backspace);
+        }
+        e->viewport()->repaint();
+        samples.push_back(static_cast<double>(t.nsecsElapsed()) / 1e6);
+    }
+    return samples;
+}
+
 struct BulletTiming {
     std::vector<double> keys;     ///< key-to-paint of every key
     std::vector<double> settled;  ///< after "- " and after removing it: until everything is restyled
@@ -1101,6 +1124,8 @@ const Budget kBudgets[] = {
     {"s023_break_typing_max_ms", 50, "no key event above 50 ms, break (hard)", true},
     {"s023_bullet_typing_max_ms", 50, "no key event above 50 ms, \"- \" before a paragraph (hard)", true},
     {"s023_underline_typing_max_ms", 50, "no key event above 50 ms, underline below a paragraph (hard)", true},
+    {"s056_gap_typing_p95_ms", 16, "key to screen <= 16 ms (on a blank line after a paragraph, 10 MB)"},
+    {"s056_gap_typing_max_ms", 50, "no key event above 50 ms, blank line after a paragraph (hard)", true},
     {"s024_open_10mb_properties_ms", 3000, "10 MB with front matter: properties shown < 3 s"},
     {"s024_typing_p95_ms", 16, "key to screen <= 16 ms (below front matter)"},
     {"s024_typing_max_ms", 50, "no key event above 50 ms, below front matter (hard)", true},
@@ -1224,6 +1249,12 @@ int main(int argc, char* argv[]) {
     r["typing_10mb_p99_ms"] = typing10.p99;
     r["typing_10mb_max_ms"] = typing10.max;
     r["typing_10mb_over_16ms"] = typing10.over16;
+    const auto typingGap = stats(measureGapTyping(w, 200));
+    r["s056_gap_typing_median_ms"] = typingGap.median;
+    r["s056_gap_typing_p95_ms"] = typingGap.p95;
+    r["s056_gap_typing_p99_ms"] = typingGap.p99;
+    r["s056_gap_typing_max_ms"] = typingGap.max;
+    r["s056_gap_typing_over_16ms"] = typingGap.over16;
     const auto save10 = measureSaves(w, dir.filePath(QStringLiteral("10mb-copy.md")), parser.value(runsOpt).toInt());
     r["save_10mb_ui_blocked_ms"] = save10.uiBlockedMs;
     r["save_10mb_total_ms"] = save10.totalMs;
