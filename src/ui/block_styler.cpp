@@ -7,6 +7,7 @@
 #include "qt_bridge.hpp"
 
 #include <QElapsedTimer>
+#include <QFontMetricsF>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
@@ -46,10 +47,10 @@ std::optional<core::BlockState> cachedBlockState(const QTextBlock& block) {
         return std::nullopt;
     }
     if ((bits & kStateActive) == 0) {
-        return core::BlockState{0, 0, static_cast<std::uint16_t>((bits & kParagraphMask) >> kParagraphShift)};
+        return core::BlockState{0, 0, static_cast<std::uint16_t>((bits & kParagraphMask) >> kParagraphShift), {}};
     }
     const auto* data = dynamic_cast<const BlockData*>(block.userData());
-    if (data != nullptr && data->blockState.active()) {
+    if (data != nullptr && data->holdsState) {
         return data->blockState;
     }
     return std::nullopt;
@@ -66,17 +67,19 @@ void cacheBlockState(QTextBlock& block, core::BlockState state) {
             next.setUserState(stateBits(next) & ~kLinkKnown);
         }
     }
-    if (state.active()) {
+    if (state.active() || state.list.depth > 0) {
         if (data == nullptr) {
             data = new BlockData;
             block.setUserData(data);
         }
         data->blockState = state;
+        data->holdsState = true;
         block.setUserState(keep | kStateKnown | kStateActive);
         return;
     }
     if (data != nullptr) {
         data->blockState = {};
+        data->holdsState = false;
         if (data->empty()) {
             block.setUserData(nullptr);  // deletes it
         }
@@ -256,7 +259,8 @@ void BlockStyler::styleBlock(const QTextBlock& block) {
         setLevel(mutableBlock, levelOf(block), true);
     }
     updateParagraphAbove(block, render, link);
-    const auto ranges = formats_.ranges(render, text);
+    const auto ranges = formatRanges(block, render, text);
+    applyListPlace(block, render);
     // Skip the relayout if nothing was and nothing is formatted (most body lines).
     const bool changed = !(ranges.isEmpty() && layout->formats().isEmpty());
     setStyled(mutableBlock, expectedStyle(block.blockNumber()));
@@ -342,6 +346,125 @@ void BlockStyler::applyParagraphFlow(const QTextBlock& block, const core::LineRe
         return;
     }
     layout->setParagraphFlow(block, render.flowsToNext, render.hardBreak);
+}
+
+QTextBlock BlockStyler::listItemAbove(const QTextBlock& block, std::uint8_t depth) {
+    // An item's lines are near it; past this many lines the line keeps its natural widths.
+    constexpr int kListLookback = 512;
+    int steps = 0;
+    for (QTextBlock b = block.previous(); b.isValid() && steps < kListLookback; b = b.previous(), ++steps) {
+        std::uint8_t found = 0;
+        if ((stateBits(b) & kStyleMask) != kUnstyled) {
+            const auto* data = dynamic_cast<const BlockData*>(b.userData());
+            found = data != nullptr ? data->itemDepth : 0;
+        } else {
+            found = renderFor(b).itemDepth;
+        }
+        if (found == depth) {
+            return b;
+        }
+        if (found != 0 && found < depth) {
+            return {};
+        }
+    }
+    return {};
+}
+
+std::optional<qreal> BlockStyler::listItemOffset(const QTextBlock& item, bool toText) {
+    auto* layout = qobject_cast<BlockLayout*>(document_->documentLayout());
+    if (layout == nullptr) {
+        return std::nullopt;
+    }
+    if (!isStyled(item)) {
+        styleBlock(item);  // the item's own spaces may align to its parent first
+    }
+    layout->ensureBlockLayout(item);
+    const QTextLayout* itemLayout = item.layout();
+    const auto* data = dynamic_cast<const BlockData*>(item.userData());
+    if (itemLayout == nullptr || itemLayout->lineCount() == 0 || data == nullptr) {
+        return std::nullopt;
+    }
+    const QTextLine line0 = itemLayout->lineAt(0);
+    const int chars = toText ? layout->wrapIndent(item) : static_cast<int>(data->contentChars);
+    const int length = item.length() - 1;
+    qreal x = line0.cursorToX(std::min(chars, length));
+    if (chars > length) {
+        // The content column of an empty item lies past its end, one space on.
+        const QFontMetricsF metrics(document_->defaultFont());
+        x += (chars - length) * metrics.horizontalAdvance(QLatin1Char(' '));
+    }
+    return x - line0.x();
+}
+
+QList<QTextLayout::FormatRange> BlockStyler::formatRanges(const QTextBlock& block, const core::LineRender& render,
+                                                          const QString& text) {
+    auto ranges = formats_.ranges(render, text);
+    alignListLine(block, render, ranges);
+    return ranges;
+}
+
+void BlockStyler::alignListLine(const QTextBlock& block, const core::LineRender& render,
+                                QList<QTextLayout::FormatRange>& ranges) {
+    if (render.alignDepth != 0 && render.alignChars != 0) {
+        const QTextBlock item = listItemAbove(block, render.alignDepth);
+        if (const auto offset = item.isValid() ? listItemOffset(item, render.alignToText) : std::nullopt) {
+            const int chars = static_cast<int>(render.alignChars);
+            // The spaces keep the format of the text they start (a heading's size, say) and get the
+            // letter spacing that makes them, together, as wide as the item's prefix.
+            QTextCharFormat format;
+            for (const auto& range : ranges) {
+                if (range.start <= 0 && range.start + range.length > 0) {
+                    format = range.format;
+                    break;
+                }
+            }
+            const QFont font = format.font().resolve(document_->defaultFont());
+            const qreal space = QFontMetricsF(font).horizontalAdvance(QLatin1Char(' '));
+            format.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+            format.setFontLetterSpacing(*offset / chars - space);
+            QList<QTextLayout::FormatRange> aligned;
+            aligned.reserve(ranges.size() + 1);
+            aligned.append({0, chars, format});
+            for (auto range : ranges) {
+                const int end = range.start + range.length;
+                if (end <= chars) {
+                    continue;
+                }
+                if (range.start < chars) {
+                    range.length = end - chars;
+                    range.start = chars;
+                }
+                aligned.append(range);
+            }
+            ranges = std::move(aligned);
+        }
+    }
+}
+
+void BlockStyler::applyListPlace(const QTextBlock& block, const core::LineRender& render) {
+    qreal hang = -1;
+    if (render.hangDepth != 0) {
+        const QTextBlock item = listItemAbove(block, render.hangDepth);
+        if (const auto offset = item.isValid() ? listItemOffset(item, true) : std::nullopt) {
+            hang = *offset;
+        }
+    }
+    // Kept after the walks above, which may style other blocks; read by the lines below this one.
+    auto* data = dynamic_cast<BlockData*>(block.userData());
+    if (render.itemDepth != 0 && data == nullptr) {
+        data = new BlockData;
+        const_cast<QTextBlock&>(block).setUserData(data);
+    }
+    if (data != nullptr) {
+        data->itemDepth = render.itemDepth;
+        data->contentChars = render.contentChars;
+        if (data->empty()) {
+            const_cast<QTextBlock&>(block).setUserData(nullptr);
+        }
+    }
+    if (auto* layout = qobject_cast<BlockLayout*>(document_->documentLayout())) {
+        layout->setListPlace(block, render.listLine, hang);
+    }
 }
 
 void BlockStyler::restyleRevealRange(int first, int last) {

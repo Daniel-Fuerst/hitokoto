@@ -53,7 +53,7 @@ TEST(S052_TaskCheckboxes, RecognisesTaskItems) {
              {u"- [ ] milk", false, 0, 2, 6, 0},
              {u"- [x] bread", true, 0, 2, 6, 0},
              {u"* [X] eggs", true, 0, 2, 6, 0},
-             {u"  + [] tea", false, 2, 4, 7, 1},
+             {u"  + [] tea", false, 2, 4, 7, 0},  // S055: no parent, so the top level
              {u"-   [ ]\tjam", false, 0, 4, 8, 0},
              {u"- [ ]  two blanks", false, 0, 2, 7, 0},
              {u"- [ ] ", false, 0, 2, 6, 0},

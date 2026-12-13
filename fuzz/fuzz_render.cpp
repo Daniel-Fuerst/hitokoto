@@ -11,6 +11,7 @@
 // S007 shows no inline formatting; it is rendered once more by a registry without the bounds, with
 // the same guarantees, so that the inline elements also see long lines (they render a line in
 // linear time: a run with a large -max_len and a -timeout shows an input that does not).
+#include "hitokoto/core/list_indent.hpp"
 #include "hitokoto/core/markdown.hpp"
 #include "hitokoto/core/properties.hpp"
 #include "hitokoto/core/text_codec.hpp"
@@ -23,6 +24,58 @@
 #include <vector>
 
 namespace {
+
+/// A task item's box hides its source also on a revealed line (S052, decision 2).
+bool hasCheckbox(const hitokoto::core::LineRender& r) {
+    return std::any_of(r.decorations.begin(), r.decorations.end(), [](const hitokoto::core::Decoration& d) {
+        return d.kind == hitokoto::core::DecorationKind::Checkbox;
+    });
+}
+
+/// Columns of leading spaces and tabs (a tab to the next multiple of 4, CommonMark 2.2).
+std::uint32_t indentColumns(std::u16string_view line) {
+    std::uint32_t column = 0;
+    for (const char16_t c : line) {
+        if (c == u' ')
+            ++column;
+        else if (c == u'\t')
+            column += 4 - column % 4;
+        else
+            break;
+    }
+    return column;
+}
+
+/// S055: Tab and Shift+Tab move an item to a column of an open item, never to its own.
+void checkIndentTargets(const hitokoto::core::BlockState& state, std::u16string_view line) {
+    for (const bool outdent : {false, true}) {
+        if (const auto column = hitokoto::core::listIndentTarget(state, line, outdent)) {
+            if (*column == indentColumns(line))
+                std::abort();
+        }
+    }
+}
+
+/// S055: the list place of a line lies in the line, its aligning characters are spaces, and the
+/// open items nest with growing content columns.
+void checkListPlace(const hitokoto::core::LineRender& r, std::u16string_view line) {
+    using hitokoto::core::ListStack;
+    if (r.alignChars > line.size() || r.itemDepth > ListStack::kMaxDepth || r.alignDepth > ListStack::kMaxDepth ||
+        r.hangDepth > ListStack::kMaxDepth || (r.alignChars != 0) != (r.alignDepth != 0) ||
+        (r.itemDepth != 0 && r.alignDepth >= r.itemDepth))
+        std::abort();
+    for (std::size_t i = 0; i < r.alignChars; ++i) {
+        if (line[i] != u' ')
+            std::abort();
+    }
+    const ListStack& list = r.blockState.list;
+    if (list.depth > ListStack::kMaxDepth)
+        std::abort();
+    for (std::size_t i = 1; i < list.depth; ++i) {
+        if (list.contents[i] <= list.contents[i - 1] || list.markers[i] < list.markers[i - 1])
+            std::abort();
+    }
+}
 
 /// `text` written by the writers of S025 is one line that can be saved, and reads back as it was.
 void checkWritten(std::u16string_view text) {
@@ -146,7 +199,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         for (const auto [revealed, setext] : {std::pair{false, 0}, std::pair{true, 0}, std::pair{false, 2}}) {
             const hitokoto::core::LineContext context{revealed, state, nextLine, static_cast<std::uint8_t>(setext)};
             const auto r = registry.render(line, context);
-            checkSpans(r, line.size(), r.table || !revealed);
+            checkSpans(r, line.size(), r.table || !revealed || hasCheckbox(r));
+            checkListPlace(r, line);
             if (r.blockState != registry.blockStateAfter(line, state, nextLine))
                 std::abort();
             const auto bounds = registry.inlineBounds();
@@ -157,11 +211,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
                 })) > bounds.syntaxCharacters;
             if (aboveBounds) {
                 const auto u = unbounded.render(line, context);
-                checkSpans(u, line.size(), u.table || !revealed);
+                checkSpans(u, line.size(), u.table || !revealed || hasCheckbox(u));
                 if (u.blockState != r.blockState)
                     std::abort();
             }
         }
+        checkIndentTargets(state, line);
         state = registry.blockStateAfter(line, state, nextLine);
         if (nl == std::u16string::npos)
             break;

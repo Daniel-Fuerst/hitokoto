@@ -122,6 +122,30 @@ and the walk over block states must stay cheap (S021).
     within the 4 ms synchronous budget and continues in idle slices for long paragraphs (20,000
     lines), just as for setext headings above.
 
+## Implementation (S055, 2026-12-12)
+
+- `BlockState::list` (a `ListStack`) holds the marker and content columns of the open list items,
+  at most 8, one byte each; it is carried from line to line like `paragraph`, through lines inside a
+  block too. A line that starts a block of its own keeps the items whose content column it reaches
+  and closes the others (CommonMark 5.2); blank lines, setext underlines and continuation lines keep
+  them all. An item's depth is the number of items it lies in, so `renderDocument()` and the lazy UI
+  agree by the state alone. When 8 items are open, a deeper item replaces the deepest one; an item
+  whose content column lies past column 255 opens no level. The bounds keep `BlockState` at 28
+  bytes (12 before S055): the first version (12 levels of two-byte columns, 60 bytes) made the find
+  bar's per-line array five times larger and its next match twice as slow (benchmark gate,
+  `s028_step_median_ms`). The find bar now keeps the line states apart from its match counts.
+- `LineRender` names a line's list place: the item it opens (`itemDepth`, `contentChars`), the item
+  whose prefix its leading spaces stand for (`alignDepth`, `alignChars`, `alignToText` for the text
+  after a box), and the item whose text a lazy line's wrapped parts hang at (`hangDepth`).
+- The UI keeps the state in the line's `BlockData` while items are open (bit 3 of the user state),
+  not only inside blocks; lines in a list therefore carry a `BlockData`. The leading spaces get
+  absolute letter spacing so that together they are as wide as the item's prefix, measured with
+  `cursorToX` on the item's first line (the item is laid out for it); the item is the nearest line
+  above at that depth, at most 512 lines up. A line whose state changes restyles the lines below,
+  as for blocks, so a changed parent moves its children.
+- `listIndentTarget()` (core) gives the column Tab and Shift+Tab move an item to: the previous
+  sibling's content column, or the parent's marker column.
+
 ## Alternatives considered
 
 - **`LineContext::previousLine`**: the line above as text. Rejected: an edit above would not

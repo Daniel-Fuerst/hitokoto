@@ -55,8 +55,16 @@ public:
     /// Columns in the block's first line up to which continuation lines indent (hanging indent, S003); 0 = none.
     void setWrapIndent(const QTextBlock& block, int columns);
     [[nodiscard]] int wrapIndent(const QTextBlock& block) const;
-    /// Default indent applied to the start of a bullet list item (S003).
+    /// Default indent applied to the start of a list line (S003; `list.indent`, S055).
     [[nodiscard]] qreal bulletIndent() const;
+    /// The list indent in average character widths of the default font (theme token `list.indent`).
+    void setListIndent(qreal characters);
+    /// S055: whether `block` is part of a list (it starts at the list indent), and how far right of
+    /// its start its window-wrapped lines hang when that is not a column of its own (a lazy line);
+    /// `hangOffset` < 0 = by `wrapIndent`.
+    void setListPlace(const QTextBlock& block, bool listLine, qreal hangOffset);
+    [[nodiscard]] bool isListLine(const QTextBlock& block) const;
+    [[nodiscard]] qreal hangOffset(const QTextBlock& block) const;
 
     /// S033: whether `block` flows into `block.next()` (soft break) or starts `block.next()` on a
     /// new line of the same flowing paragraph (hard break).
@@ -172,6 +180,7 @@ private:
     qreal laidOutWidth_ = -1;
     qreal lineSpacing_ = 0;       ///< of the default font, for estimates
     qreal averageCharWidth_ = 0;  ///< of the default font (the bullet indent)
+    qreal listIndentChars_ = 2;   ///< the list indent in average character widths (S055)
     qreal textCharWidth_ = 0;     ///< per character of running text in the default font, for estimates
     qreal spaceWidth_ = 0;        ///< width of a space in the default font (S033)
     int cursorWidth_ = 1;

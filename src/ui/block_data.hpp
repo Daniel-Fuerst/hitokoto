@@ -6,6 +6,7 @@
 
 #include <QTextBlockUserData>
 
+#include <cstdint>
 #include <optional>
 
 namespace hitokoto::ui {
@@ -18,15 +19,21 @@ namespace hitokoto::ui {
 class BlockData final : public QTextBlockUserData {
 public:
     std::optional<core::LineEnding> ending;
-    core::BlockState blockState;  ///< state after this line; only meaningful while active
+    core::BlockState blockState;  ///< state after this line; only meaningful while `holdsState`
+    bool holdsState = false;      ///< the state is kept here: a block or list items are open after the line
     double reservedHeight = 0;    ///< > 0: the block is this many pixels high, its text not drawn
     double spaceAbove = 0;        ///< pixels above the first line, part of the block's height
     double spaceBelow = 0;        ///< pixels below the last line, part of the block's height
     int wrapIndent = 0;           ///< columns to indent continuation lines (hanging indent, S003)
+    // S055: where the line stands in a list, as the styler last rendered it.
+    std::uint8_t itemDepth = 0;      ///< 1 + nesting depth of a list item line; 0 = none
+    std::uint32_t contentChars = 0;  ///< list item: characters up to its content column
+    bool listLine = false;           ///< the line starts at the list indent (BlockLayout)
+    double hangOffset = -1;          ///< >= 0: window-wrapped lines start this far right of the line start
 
     [[nodiscard]] bool empty() const noexcept {
-        return !ending && !blockState.active() && reservedHeight <= 0 && spaceAbove <= 0 && spaceBelow <= 0 &&
-               wrapIndent <= 0;
+        return !ending && !holdsState && reservedHeight <= 0 && spaceAbove <= 0 && spaceBelow <= 0 && wrapIndent <= 0 &&
+               itemDepth == 0 && !listLine && hangOffset < 0;
     }
 };
 

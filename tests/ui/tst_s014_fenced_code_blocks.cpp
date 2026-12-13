@@ -232,8 +232,9 @@ private slots:
     }
 
     // Per-block metadata exists only where a block state has to be kept: lines that leave a code
-    // block open, and since S021 the closing fence (the panel margin below it). Plain documents
-    // carry none, however long (memory footprint, brief section 4).
+    // block open, and since S021 the closing fence (the panel margin below it); since S055 the lines
+    // after which a list item is open (the item, its lines, and blank lines up to the next block).
+    // Other lines carry none, however long the document (memory footprint, brief section 4).
     void blockDataOnlyOnLinesThatLeaveACodeBlockOpen() {
         test::Fixture f;
         QByteArray plain;
@@ -244,17 +245,23 @@ private slots:
         for (int b = 0; b < f.editor()->document()->blockCount(); b += 997)
             f.placeCaret(b);  // reveal and conceal again
         f.settle();
-        QCOMPARE(test::blocksWithUserData(f.editor()->document()), QList<int>{});
+        // The item, the body text that continues it lazily and the blank line after it keep the item
+        // open (CommonMark 5.2); the next heading closes it.
+        QList<int> inItems;
+        for (int i = 0; i < 2000; ++i)
+            inItems << 4 * i + 1 << 4 * i + 2 << 4 * i + 3;
+        inItems << 8000;  // the empty last line
+        QCOMPARE(test::blocksWithUserData(f.editor()->document()), inItems);
 
         QVERIFY(f.open(f.writeFile(QStringLiteral("code.md"), "plain\n# h\n- b\n```\ncode\n```\nafter\n")));
         f.settle();
-        QCOMPARE(test::blocksWithUserData(f.editor()->document()), (QList<int>{3, 4, 5}));
+        QCOMPARE(test::blocksWithUserData(f.editor()->document()), (QList<int>{2, 3, 4, 5}));
 
         // Splitting a code line keeps both halves inside the block.
         f.placeCaret(4, 2);
         test::keyClick(f.editor(), Qt::Key_Return);
         f.settle();
-        QCOMPARE(test::blocksWithUserData(f.editor()->document()), (QList<int>{3, 4, 5, 6}));
+        QCOMPARE(test::blocksWithUserData(f.editor()->document()), (QList<int>{2, 3, 4, 5, 6}));
         QCOMPARE(f.editor()->toPlainText(), QStringLiteral("plain\n# h\n- b\n```\nco\nde\n```\nafter\n"));
     }
 

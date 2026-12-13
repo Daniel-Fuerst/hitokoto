@@ -75,11 +75,12 @@ signals:
 
 private:
     /// What is known about one block (line) of the document for the current search.
+    /// Kept apart from the line's entering state (`entering_`, 28 bytes since S055): the count
+    /// of every line above the current match is summed on each step (currentIndex).
     struct BlockInfo {
-        core::BlockState entering;  ///< the state entering the line
-        std::uint32_t count = 0;    ///< matches that start on the line
-        bool crossed = false;       ///< a match starting above reaches into the line
-        bool known = false;         ///< `entering` and `count` are from a scan of this search
+        std::uint32_t count = 0;  ///< matches that start on the line
+        bool crossed = false;     ///< a match starting above reaches into the line
+        bool known = false;       ///< `entering_` and `count` are from a scan of this search
     };
 
     /// The matches that start on one block and the units they were found in (for the context).
@@ -176,7 +177,8 @@ private:
     std::vector<char32_t> queryChars_;  ///< the search text's characters, sorted
 
     std::vector<BlockInfo> blocks_;
-    int scanned_ = 0;  ///< blocks below this have their final count
+    std::vector<core::BlockState> entering_;  ///< the state entering each line, beside `blocks_`
+    int scanned_ = 0;                         ///< blocks below this have their final count
     bool complete_ = true;
     int blockCount_ = 0;  ///< the document's block count the vectors follow
 

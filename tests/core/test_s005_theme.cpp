@@ -497,6 +497,7 @@ const std::map<std::string, Resolved>& resolvedTokens() {
         ELEMENT_TOKEN("task.gap", taskStyle, gap),
         ELEMENT_TOKEN("task.done-text", taskStyle, doneText),
         ELEMENT_TOKEN("task.done-strikethrough", taskStyle, doneStrikethrough),
+        ELEMENT_TOKEN("list.indent", listStyle, indent),
     };
     return tokens;
 }

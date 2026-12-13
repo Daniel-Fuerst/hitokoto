@@ -75,6 +75,8 @@ public:
         m.marker = Span{0, static_cast<std::uint32_t>(p->contentStart)};
         m.markerChar = static_cast<std::uint32_t>(p->digitsStart);
         m.level = static_cast<std::uint8_t>(std::min<std::uint32_t>(p->column / kIndentPerLevel, 255));
+        const auto delimiterEndColumn = p->column + static_cast<std::uint32_t>(p->delimiter + 1U - p->digitsStart);
+        m.listContent = blocks::listContentColumn(line, p->delimiter + 1U, delimiterEndColumn);
         return m;
     }
 

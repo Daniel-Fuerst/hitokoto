@@ -32,7 +32,7 @@ inline std::uint64_t renderSteps(std::u16string_view line) {
     const std::uint64_t before = core::inlineSteps();
     (void)unboundedRegistry().render(line, {false});
     (void)unboundedRegistry().render(line, {true});
-    (void)unboundedRegistry().render(line, {false, core::BlockState{0, 0, 1}, u"next line"});
+    (void)unboundedRegistry().render(line, {false, core::BlockState{0, 0, 1, {}}, u"next line"});
     return core::inlineSteps() - before;
 }
 

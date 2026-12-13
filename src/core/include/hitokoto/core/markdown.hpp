@@ -5,6 +5,7 @@
 
 #include "hitokoto/core/reveal.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -131,6 +132,49 @@ struct Decoration {
     friend bool operator==(const Decoration&, const Decoration&) = default;
 };
 
+/// The list items open around a line (S055, ADR 0006): for each, the column of its marker and its
+/// content column (CommonMark 5.2), outermost first. A line indented to an item's content column
+/// belongs to it; content columns grow from one item to the next inside it. Bounded, so that the
+/// state every line keeps stays small (the find bar keeps one per line, S028): an item nested
+/// deeper than `kMaxDepth` takes the place of the deepest one kept, and an item whose content
+/// column lies past `kMaxColumn` opens no level (the lines in it count to the items around it).
+struct ListStack {
+    static constexpr std::size_t kMaxDepth = 8;
+    static constexpr std::uint32_t kMaxColumn = 0xFF;
+    std::array<std::uint8_t, kMaxDepth> markers{};   ///< marker column of each open item
+    std::array<std::uint8_t, kMaxDepth> contents{};  ///< content column of each open item
+    std::uint8_t depth = 0;                          ///< open items
+
+    /// How many open items a line indented `indent` columns lies in (their content column is at or
+    /// before it).
+    [[nodiscard]] std::uint8_t within(std::uint32_t indent) const noexcept {
+        std::uint8_t k = 0;
+        while (k < depth && contents[k] <= indent) {
+            ++k;
+        }
+        return k;
+    }
+    /// Closes every item from the `k`-th on.
+    void truncate(std::uint8_t k) noexcept {
+        for (std::uint8_t i = k; i < depth; ++i) {
+            markers[i] = 0;
+            contents[i] = 0;
+        }
+        depth = std::min(depth, k);
+    }
+    /// Opens an item inside the open ones (or in place of the deepest, when full).
+    void push(std::uint32_t marker, std::uint32_t content) noexcept {
+        if (content > kMaxColumn) {
+            return;
+        }
+        const std::uint8_t at = depth < kMaxDepth ? depth : static_cast<std::uint8_t>(kMaxDepth - 1U);
+        markers[at] = static_cast<std::uint8_t>(marker);
+        contents[at] = static_cast<std::uint8_t>(content);
+        depth = static_cast<std::uint8_t>(at + 1U);
+    }
+    friend bool operator==(const ListStack&, const ListStack&) = default;
+};
+
 /// State carried from one line to the next: the multi-line element (fenced code block, ...) that
 /// is open, and the paragraph the line belongs to (S023, ADR 0006). Opaque outside the registry:
 /// compare it, store it per line, pass it back in.
@@ -144,6 +188,8 @@ struct BlockState {
     /// 0 = the line is no paragraph text; else 1 + the content column of its paragraph (0 for a
     /// paragraph at the top level, the content column of a list item), or kLazyParagraph.
     std::uint16_t paragraph = 0;
+    /// The list items open after the line (S055), also across blank lines and multi-line blocks.
+    ListStack list;
     /// A multi-line block is open (independent of `paragraph`).
     [[nodiscard]] bool active() const noexcept { return element != 0; }
     /// The line has paragraph text (top-level, inside a list item, or lazy text after `1.` / `>`).
@@ -181,11 +227,22 @@ struct LineRender {
     std::u16string codeLanguage;       ///< opening fence: language of the info string (S021), else empty
     std::uint32_t wrapIndent = 0;      ///< column where continuation lines align (hanging indent, S003); 0 = none
     Span doneText;                     ///< text of a checked task item (S052): shown as done; empty = none
+    // S055: where the line stands in a list. The UI measures the items' prefixes on their own lines
+    // and makes the line's first `alignChars` characters (spaces) as wide as the prefix of the item
+    // they reach under; an item is found as the nearest item line above with its depth.
+    std::uint8_t itemDepth = 0;      ///< 1 + nesting depth if the line is a list item; 0 = none
+    std::uint32_t contentChars = 0;  ///< list item: characters up to its content column (children align there)
+    std::uint8_t alignDepth = 0;     ///< 1 + depth of the item the first `alignChars` characters reach under; 0 = none
+    std::uint32_t alignChars = 0;    ///< leading spaces that take the width up to that item's text or content column
+    bool alignToText = false;        ///< paragraph text: up to that item's text (`wrapIndent`), not its content column
+    std::uint8_t hangDepth = 0;      ///< 1 + depth of the item whose text window-wrapped lines hang at (a lazy line)
+    bool listLine = false;           ///< the line is part of a list: it starts at the list indent (S003)
     [[nodiscard]] bool empty() const noexcept {
         return headingLevel == 0 && !codeBlock && !fenceLine && !table && !thematicBreak && setextUnderline == 0 &&
                !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && runs.empty() &&
                inlineStyles.empty() && hidden.empty() && decorations.empty() && links.empty() && math.empty() &&
-               opaqueSpans.empty() && inlineContexts.empty() && wrapIndent == 0 && doneText.length == 0;
+               opaqueSpans.empty() && inlineContexts.empty() && wrapIndent == 0 && doneText.length == 0 &&
+               itemDepth == 0 && alignDepth == 0 && hangDepth == 0 && !listLine;
     }
     friend bool operator==(const LineRender&, const LineRender&) = default;
 };
@@ -222,6 +279,9 @@ struct LineMatch {
     Span marker;                   ///< the syntax marker incl. leading indentation and trailing blanks
     std::uint8_t level = 0;        ///< heading level, or list nesting depth
     std::uint32_t markerChar = 0;  ///< position of the significant marker character
+    /// S055: a list item's content column (CommonMark 5.2: after the marker and one to four columns
+    /// of padding, or one column if more or none follow); 0 = the line is no list item.
+    std::uint32_t listContent = 0;
 };
 
 /// How a line an element matched relates to paragraph text (S023, ADR 0006).
@@ -448,6 +508,13 @@ private:
     [[nodiscard]] Classified classify(std::u16string_view line, BlockState state,
                                       std::u16string_view nextLine) const noexcept;
     void runInlineElements(std::u16string_view line, const LineContext& context, LineRender& out) const;
+    /// S055: where a line stands in its list (`LineRender::itemDepth` and the fields after it).
+    static void renderListPlace(const Classified& c, const LineContext& context, LineRender& out);
+    /// S055: the leading spaces of `line` up to the content column of the `depth`-th item of `list`.
+    static void alignTo(Classified& c, std::u16string_view line, const ListStack& list, std::uint8_t depth) noexcept;
+    /// S055: the depth, content column and alignment of the list item `c` matched on `line`.
+    static void placeItem(Classified& c, std::u16string_view line, const ListStack& list,
+                          std::uint32_t indent) noexcept;
 
     std::vector<std::unique_ptr<LineElement>> elements_;
     struct InlineEntry {
