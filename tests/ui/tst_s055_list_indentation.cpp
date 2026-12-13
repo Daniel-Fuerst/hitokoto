@@ -235,6 +235,22 @@ private slots:
         }
     }
 
+    // Scenario "Tab and Shift+Tab", "the caret stays at the same character", also after undo and
+    // redo (audit defect D1).
+    void redoOfTabAndShiftTabKeepsTheCaret() {
+        for (const auto& [text, line, column, backtab] :
+             {std::tuple{"- a\n- b\n", 1, 3, false}, std::tuple{"- a\n- \n", 1, 2, false},
+              std::tuple{"- a\n  - b\n", 1, 5, true}, std::tuple{"- [ ] a\n- [ ] b\n", 1, 7, false}}) {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), text)));
+            f.placeCaret(line, column);
+            f.settle();
+            const QString difference = test::redoRestoresTheCaret(
+                f, [&f, backtab] { test::keyClick(f.editor(), backtab ? Qt::Key_Backtab : Qt::Key_Tab); });
+            QVERIFY2(difference.isEmpty(), qPrintable(QString::fromLatin1(text) + QStringLiteral(": ") + difference));
+        }
+    }
+
     // Scenario "Enter".
     void enterOnAnEmptyChildOutdentsToTheParent() {
         test::Fixture f;

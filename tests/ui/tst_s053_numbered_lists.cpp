@@ -90,6 +90,24 @@ private slots:
         QCOMPARE(f.editor()->toPlainText(), QStringLiteral("1. a\n2. b\n3. c\n"));
     }
 
+    // Enter, Tab and Shift+Tab renumber other lines in the same step; a redo still puts the caret
+    // where the key put it (audit defect D1).
+    void redoKeepsTheCaretWhereTheKeyPutIt() {
+        for (const auto& [text, line, column, key] : {std::tuple{"1. a\n2. b\n3. c\n", 0, 4, Qt::Key_Return},
+                                                      std::tuple{"1. a\n2. b\n3. c\n", 1, 4, Qt::Key_Tab},
+                                                      std::tuple{"1. a\n   1. b\n2. c\n", 1, 7, Qt::Key_Backtab},
+                                                      std::tuple{"1. a\n2. \n3. b\n", 1, 3, Qt::Key_Return},
+                                                      std::tuple{"1. a\n   1. \n2. b\n", 1, 6, Qt::Key_Return}}) {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("r.md"), text)));
+            f.placeCaret(line, column);
+            f.settle();
+            const Qt::Key k = key;
+            const QString difference = test::redoRestoresTheCaret(f, [&f, k] { test::keyClick(f.editor(), k); });
+            QVERIFY2(difference.isEmpty(), qPrintable(QString::fromLatin1(text) + QStringLiteral(": ") + difference));
+        }
+    }
+
     void renumberingStaysInsideItsList() {
         test::Fixture f;
         QVERIFY(f.open(f.writeFile(QStringLiteral("r.md"), "1. a\n   1. x\n   1. y\n2. b\n- c\n1. d\n")));
