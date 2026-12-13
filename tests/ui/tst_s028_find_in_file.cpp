@@ -1391,7 +1391,10 @@ private slots:
         const qint64 keyMs = timer.elapsed();
         QVERIFY2(keyMs < qint64{200} * test::kTimeScale, qPrintable(QStringLiteral("key took %1 ms").arg(keyMs)));
         QVERIFY(!controller(f)->isComplete());
-        QTRY_VERIFY(controller(f)->currentMatch().has_value());
+        // The first match comes from a search over 40,000 lines in idle slices; under the
+        // sanitizers it once took 5.35 s, past the default 5 s of QTRY_VERIFY (PR #93, CI run
+        // 49012873367).
+        QTRY_VERIFY_WITH_TIMEOUT(controller(f)->currentMatch().has_value(), 5000 * test::kTimeScale);
         if (!controller(f)->isComplete()) {
             QVERIFY(controller(f)->countText().endsWith(QStringLiteral("+ matches")));
             QCOMPARE(controller(f)->currentIndex(), 0);
