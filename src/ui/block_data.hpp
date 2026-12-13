@@ -30,6 +30,11 @@ public:
     std::uint32_t contentChars = 0;  ///< list item: characters up to its content column
     bool listLine = false;           ///< the line starts at the list indent (BlockLayout)
     double hangOffset = -1;          ///< >= 0: window-wrapped lines start this far right of the line start
+    /// List item: its content column and its text measured for the lines that align to them, none
+    /// while no line did. A restyle that changes them restyles those lines (defect D2 of the S050-S055
+    /// audit: a child did not follow a prefix that changed its width but not the block state).
+    std::optional<double> contentOffset;
+    std::optional<double> textOffset;
 
     [[nodiscard]] bool empty() const noexcept {
         return !ending && !holdsState && reservedHeight <= 0 && spaceAbove <= 0 && spaceBelow <= 0 && wrapIndent <= 0 &&

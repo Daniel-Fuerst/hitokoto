@@ -26,6 +26,9 @@ constexpr qint64 kParagraphSearchNanoseconds = 2'000'000;
 constexpr int kSynchronousLevelLines = 2048;
 // Ranges up to this size are styled synchronously; larger ones on screen + in idle slices.
 constexpr int kSynchronousLimit = 400;
+/// An item's lines are near it; past this many lines a line keeps its natural widths (S055), and a
+/// changed item restyles no further (recheckItemOffsets).
+constexpr int kListLookback = 512;
 constexpr qint64 kSliceNanoseconds = 6'000'000;
 // Searching the fences of a code block (S021) runs synchronously for this long, then in slices.
 constexpr qint64 kFenceSearchNanoseconds = 4'000'000;
@@ -287,6 +290,7 @@ void BlockStyler::styleBlock(const QTextBlock& block) {
         document_->markContentsDirty(block.position(), block.length());
     }
     busy_ = false;
+    recheckItemOffsets(block);
 }
 
 void BlockStyler::applyBlockSpacing(const QTextBlock& block, const core::LineRender& render) {
@@ -349,8 +353,6 @@ void BlockStyler::applyParagraphFlow(const QTextBlock& block, const core::LineRe
 }
 
 QTextBlock BlockStyler::listItemAbove(const QTextBlock& block, std::uint8_t depth) {
-    // An item's lines are near it; past this many lines the line keeps its natural widths.
-    constexpr int kListLookback = 512;
     int steps = 0;
     for (QTextBlock b = block.previous(); b.isValid() && steps < kListLookback; b = b.previous(), ++steps) {
         std::uint8_t found = 0;
@@ -393,7 +395,44 @@ std::optional<qreal> BlockStyler::listItemOffset(const QTextBlock& item, bool to
         const QFontMetricsF metrics(document_->defaultFont());
         x += (chars - length) * metrics.horizontalAdvance(QLatin1Char(' '));
     }
-    return x - line0.x();
+    const qreal offset = x - line0.x();
+    // Remembered for the lines that align to it (recheckItemOffsets).
+    (toText ? const_cast<BlockData*>(data)->textOffset : const_cast<BlockData*>(data)->contentOffset) = offset;
+    return offset;
+}
+
+void BlockStyler::recheckItemOffsets(const QTextBlock& block) {
+    const auto* data = dynamic_cast<const BlockData*>(block.userData());
+    if (data == nullptr || data->itemDepth == 0 || (!data->contentOffset && !data->textOffset)) {
+        return;
+    }
+    const auto content = data->contentOffset;
+    const auto text = data->textOffset;
+    const std::uint8_t depth = data->itemDepth;
+    bool changed = false;
+    if (content) {
+        changed = listItemOffset(block, false) != content;
+    }
+    if (text) {
+        changed = listItemOffset(block, true) != text || changed;
+    }
+    if (!changed) {
+        return;
+    }
+    // The lines inside the item follow it: up to the next item at its depth or above it, within
+    // the lines listItemAbove looks back over.
+    int steps = 0;
+    for (QTextBlock b = block.next(); b.isValid() && steps < kListLookback; b = b.next(), ++steps) {
+        const auto* below = dynamic_cast<const BlockData*>(b.userData());
+        if (below != nullptr && below->itemDepth != 0 && below->itemDepth <= depth) {
+            break;
+        }
+        const auto entering = cachedBlockState(b.previous());
+        if (entering && entering->list.depth < depth) {
+            break;
+        }
+        restyleLater(b);
+    }
 }
 
 QList<QTextLayout::FormatRange> BlockStyler::formatRanges(const QTextBlock& block, const core::LineRender& render,

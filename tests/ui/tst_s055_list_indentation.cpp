@@ -275,6 +275,38 @@ private slots:
         QVERIFY(std::abs(lineX(e, 2, 0) - lineX(e, 0, 0)) <= kPixel);
     }
 
+    // Known limit of the first version (fixed after the audit, defect D2): a child did not move when
+    // only the pixel width of its parent's prefix changed, without a change of the block state.
+    void childrenFollowAParentWhosePrefixChangesWidth() {
+        {
+            // Ticking a box restyles its item; the grandchild below follows.
+            test::Fixture f;
+            openWithCaret(f, "- [ ] a\n  - [x] b\n    1) c\n\nend\n", 4);
+            auto* e = f.editor();
+            QTest::mouseClick(e->viewport(), Qt::LeftButton, {}, e->checkboxRect(0).center().toPoint());
+            f.settle();
+            const QString difference = test::differenceFromTheReference(e);
+            QVERIFY2(difference.isEmpty(), qPrintable(difference));
+        }
+        {
+            // A revealed number drawn in another font is wider; the child moves with the text.
+            test::Fixture f;
+            auto theme = core::builtinTheme(core::ColorScheme::Light);
+            theme.orderedList.weight = 900;
+            theme.orderedList.fontFamily = QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toStdString();
+            f.window->applyTheme(theme);
+            openWithCaret(f, "1. a\n   - b\n     - c\n\nend\n", 4);
+            auto* e = f.editor();
+            for (const int caret : {0, 4, 1, 4}) {
+                f.placeCaret(caret);
+                f.settle();
+                QVERIFY2(std::abs(xAt(e, 1, 3) - xAt(e, 0, 3)) <= kPixel, qPrintable(QString::number(caret)));
+                QVERIFY2(std::abs(xAt(e, 2, 5) - xAt(e, 1, 5)) <= kPixel, qPrintable(QString::number(caret)));
+                QVERIFY(test::differenceFromTheReference(e).isEmpty());
+            }
+        }
+    }
+
     // Scenario "The whole-document reference", over edits in nested lists.
     void editsInNestedListsEqualTheReference() {
         test::Fixture f;

@@ -141,6 +141,9 @@ private:
     /// How far right of its line start the text (`toText`) or the content column of the item on
     /// `item` stands, measured on its laid-out first line.
     [[nodiscard]] std::optional<qreal> listItemOffset(const QTextBlock& item, bool toText);
+    /// After `block` was styled: if lines align to it as a list item and its prefix is no longer
+    /// as wide as they were aligned to, restyles the lines inside the item.
+    void recheckItemOffsets(const QTextBlock& block);
     /// The line after `block` when the table element needs it as lookahead, else empty.
     [[nodiscard]] static QString nextLineFor(const QTextBlock& block, core::BlockState state, const QString& text);
     [[nodiscard]] int expectedStyle(int blockNumber) const noexcept;
