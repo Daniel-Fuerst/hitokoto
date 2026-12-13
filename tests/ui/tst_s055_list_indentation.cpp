@@ -2,7 +2,11 @@
 // S055: lines that belong to a list item stand under its text, revealed or not; nested items stand
 // under their parent's content column; the list indent comes from the theme; Tab and Shift+Tab
 // move an item by the content column.
+#include "find_bar.hpp"
+#include "find_controller.hpp"
 #include "ui_test_support.hpp"
+
+#include <QLineEdit>
 
 #include <QAccessible>
 #include <QAccessibleTextInterface>
@@ -235,6 +239,22 @@ private slots:
         }
     }
 
+    // Scenario "Tab and Shift+Tab", "the caret stays at the same character", also after undo and
+    // redo (audit defect D1).
+    void redoOfTabAndShiftTabKeepsTheCaret() {
+        for (const auto& [text, line, column, backtab] :
+             {std::tuple{"- a\n- b\n", 1, 3, false}, std::tuple{"- a\n- \n", 1, 2, false},
+              std::tuple{"- a\n  - b\n", 1, 5, true}, std::tuple{"- [ ] a\n- [ ] b\n", 1, 7, false}}) {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), text)));
+            f.placeCaret(line, column);
+            f.settle();
+            const QString difference = test::redoRestoresTheCaret(
+                f, [&f, backtab] { test::keyClick(f.editor(), backtab ? Qt::Key_Backtab : Qt::Key_Tab); });
+            QVERIFY2(difference.isEmpty(), qPrintable(QString::fromLatin1(text) + QStringLiteral(": ") + difference));
+        }
+    }
+
     // Scenario "Enter".
     void enterOnAnEmptyChildOutdentsToTheParent() {
         test::Fixture f;
@@ -257,6 +277,148 @@ private slots:
         QVERIFY(test::differenceFromTheReference(e).isEmpty());
         // `  c` is now lazy: it starts where the marker starts.
         QVERIFY(std::abs(lineX(e, 2, 0) - lineX(e, 0, 0)) <= kPixel);
+    }
+
+    // Known limit of the first version (fixed after the audit, defect D2): a child did not move when
+    // only the pixel width of its parent's prefix changed, without a change of the block state.
+    void childrenFollowAParentWhosePrefixChangesWidth() {
+        {
+            // Ticking a box restyles its item; the grandchild below follows.
+            test::Fixture f;
+            openWithCaret(f, "- [ ] a\n  - [x] b\n    1) c\n\nend\n", 4);
+            auto* e = f.editor();
+            QTest::mouseClick(e->viewport(), Qt::LeftButton, {}, e->checkboxRect(0).center().toPoint());
+            f.settle();
+            const QString difference = test::differenceFromTheReference(e);
+            QVERIFY2(difference.isEmpty(), qPrintable(difference));
+        }
+        {
+            // A revealed number drawn in another font is wider; the child moves with the text.
+            test::Fixture f;
+            auto theme = core::builtinTheme(core::ColorScheme::Light);
+            theme.orderedList.weight = 900;
+            theme.orderedList.fontFamily = QFontDatabase::systemFont(QFontDatabase::FixedFont).family().toStdString();
+            f.window->applyTheme(theme);
+            openWithCaret(f, "1. a\n   - b\n     - c\n\nend\n", 4);
+            auto* e = f.editor();
+            for (const int caret : {0, 4, 1, 4}) {
+                f.placeCaret(caret);
+                f.settle();
+                QVERIFY2(std::abs(xAt(e, 1, 3) - xAt(e, 0, 3)) <= kPixel, qPrintable(QString::number(caret)));
+                QVERIFY2(std::abs(xAt(e, 2, 5) - xAt(e, 1, 5)) <= kPixel, qPrintable(QString::number(caret)));
+                QVERIFY(test::differenceFromTheReference(e).isEmpty());
+            }
+        }
+    }
+
+    // Defect D3 of the audit of S050-S055: wrapped lines of an item whose text starts with
+    // concealed markers start under its first visible character, not about a pixel before it.
+    void wrappedLinesStartUnderTheFirstVisibleCharacter() {
+        QByteArray words;
+        for (int i = 0; i < 40; ++i)
+            words += "word ";
+        test::Fixture f;
+        openWithCaret(f,
+                      "9. **Legieren:** " + words + "\n- **bold** " + words + "\n- **bold** start\n  " + words +
+                          "\n- [ ] **task** " + words + "\n\nend\n",
+                      6);
+        auto* e = f.editor();
+        for (const auto& [line, visible] : {std::pair{0, 5}, std::pair{1, 4}, std::pair{4, 8}}) {
+            QVERIFY(blockAt(e, line).layout()->lineCount() > 1);
+            QVERIFY2(
+                std::abs(lineX(e, line, 1) - xAt(e, line, visible)) < 0.5,
+                qPrintable(
+                    QStringLiteral("line %1: %2 vs %3").arg(line).arg(lineX(e, line, 1)).arg(xAt(e, line, visible))));
+        }
+        // A hard-wrapped continuation that flows with the item wraps there too, also when it is laid
+        // out again after an edit of its own.
+        for (const bool edited : {false, true}) {
+            if (edited) {
+                QTextCursor c(blockAt(e, 3));
+                c.movePosition(QTextCursor::EndOfBlock);
+                c.insertText(QStringLiteral("x"));
+                f.settle();
+            }
+            const int last = blockAt(e, 3).layout()->lineCount() - 1;
+            QVERIFY(last >= 1);
+            QVERIFY2(std::abs(lineX(e, 3, last) - xAt(e, 2, 4)) < 0.5,
+                     qPrintable(QStringLiteral("%1 vs %2").arg(lineX(e, 3, last)).arg(xAt(e, 2, 4))));
+        }
+        QVERIFY(test::differenceFromTheReference(e).isEmpty());
+    }
+
+    // Scenario "Continuation lines past the content column", and "Wrapped parts hang at the item's
+    // text" while concealed (audit of S050-S055: not measured before).
+    void continuationPastTheContentColumnAndConcealedWrappedParts() {
+        QByteArray words;
+        for (int i = 0; i < 60; ++i)
+            words += "word ";
+        test::Fixture f;
+        openWithCaret(f, "- a\n     " + words + "\n\nend\n", 1);
+        auto* e = f.editor();
+        // Revealed: the two columns up to the content column are as wide as `- `, the three spaces
+        // after them are shown, and the wrapped parts hang at `a`.
+        QVERIFY(std::abs(xAt(e, 1, 2) - xAt(e, 0, 2)) <= kPixel);
+        QVERIFY(xAt(e, 1, 5) > xAt(e, 1, 2) + 3);
+        QVERIFY(blockAt(e, 1).layout()->lineCount() > 1);
+        QVERIFY(std::abs(lineX(e, 1, 1) - xAt(e, 0, 2)) <= kPixel);
+        // Concealed: the line flows with `a`, and its wrapped parts hang at `a` too.
+        f.placeCaret(3);
+        f.settle();
+        const int last = blockAt(e, 1).layout()->lineCount() - 1;
+        QVERIFY(last >= 1);
+        QVERIFY(std::abs(lineX(e, 1, last) - xAt(e, 0, 2)) <= kPixel);
+        QVERIFY(test::differenceFromTheReference(e).isEmpty());
+    }
+
+    // Scenario "Ordered and task items as parents and children": a child's box under its parent's.
+    void childBoxStandsUnderTheParentsBox() {
+        test::Fixture f;
+        openWithCaret(f, "- [ ] a\n  - [x] b\n\nend\n", 3);
+        auto* e = f.editor();
+        QVERIFY(!e->checkboxRect(0).isEmpty() && !e->checkboxRect(1).isEmpty());
+        QVERIFY(std::abs(e->checkboxRect(1).left() - e->checkboxRect(0).left()) <= kPixel);
+        f.placeCaret(1, 8);
+        f.settle();
+        QVERIFY(std::abs(e->checkboxRect(1).left() - e->checkboxRect(0).left()) <= kPixel);
+    }
+
+    // Scenario "Enter", the parts not measured before: a second Enter removes the marker, and Enter
+    // at the end of a child with text continues it at its indentation.
+    void enterTwiceAndEnterAfterAChild() {
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("e.md"), "1. a\n   - \n")));
+            f.placeCaret(1, 5);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            f.settle();
+            QCOMPARE(f.editor()->toPlainText(), QStringLiteral("1. a\n\n"));
+        }
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("e.md"), "1. a\n   - b\n")));
+            f.placeCaret(1, 6);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            f.settle();
+            QCOMPARE(f.editor()->toPlainText(), QStringLiteral("1. a\n   - b\n   - \n"));
+        }
+    }
+
+    // Scenario "Concealment quality": find in file matches the source of a line whose leading
+    // spaces are widened.
+    void findMatchesTheSourceOfAWidenedLine() {
+        test::Fixture f;
+        openWithCaret(f, "- a\n  bold word\n\nend\n", 1);
+        const QKeyCombination find = QKeySequence(QKeySequence::Find)[0];
+        test::keyClick(f.editor(), find.key(), find.keyboardModifiers());
+        test::typeText(f.window->findBar()->searchField(), QStringLiteral("bold word"));
+        QVERIFY(QTest::qWaitFor([&] { return f.window->findController()->isComplete(); }, 10000 * test::kTimeScale));
+        const auto match = f.window->findController()->currentMatch();
+        QVERIFY(match.has_value());
+        QCOMPARE(match->start.line, std::size_t{1});
+        QCOMPARE(match->start.column, std::size_t{2});
+        QCOMPARE(match->end.column, std::size_t{11});
     }
 
     // Scenario "The whole-document reference", over edits in nested lists.

@@ -63,9 +63,12 @@ public:
     /// S055: whether `block` is part of a list (it starts at the list indent), and how far right of
     /// its start its window-wrapped lines hang when that is not a column of its own (a lazy line);
     /// `hangOffset` < 0 = by `wrapIndent`.
-    void setListPlace(const QTextBlock& block, bool listLine, qreal hangOffset);
+    /// S053, decision 8: `numberPad` pixels more before an ordered item's number, so that it ends in
+    /// its list's number column.
+    void setListPlace(const QTextBlock& block, bool listLine, qreal hangOffset, qreal numberPad = 0);
     [[nodiscard]] bool isListLine(const QTextBlock& block) const;
     [[nodiscard]] qreal hangOffset(const QTextBlock& block) const;
+    [[nodiscard]] qreal numberPad(const QTextBlock& block) const;
 
     /// S033: whether `block` flows into `block.next()` (soft break) or starts `block.next()` on a
     /// new line of the same flowing paragraph (hard break). S056: or is a gap, the concealed blank

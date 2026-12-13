@@ -297,3 +297,21 @@ TEST(S055_ListIndentation, EnterOnAnEmptyChildOutdentsToTheParent) {
     EXPECT_EQ(target({u"1. a", u"   - "}, true), 0U);
     EXPECT_EQ(target({u"- a", u"  - b", u"    - "}, true), 2U);
 }
+
+// Defect D3 of the audit of S050-S055: wrapped lines of an item hang at its first visible text
+// character. While the markers at the start of the text are concealed (`**`), that lies after them;
+// revealed, at the content column.
+TEST(S055_ListIndentation, WrappedLinesHangAtTheFirstVisibleCharacter) {
+    using hitokoto::test::show;
+    EXPECT_EQ(show(u"- **bold** text").wrapIndent, 4U);
+    EXPECT_EQ(show(u"- **bold** text", true).wrapIndent, 2U);
+    EXPECT_EQ(show(u"9. **Legieren:** Butter").wrapIndent, 5U);
+    EXPECT_EQ(show(u"9. **Legieren:** Butter", true).wrapIndent, 3U);
+    EXPECT_EQ(show(u"- [ ] **milk** now").wrapIndent, 8U);
+    EXPECT_EQ(show(u"- [ ] **milk** now", true).wrapIndent, 6U);  // after the box, which is never shown (S052)
+    EXPECT_EQ(show(u"- *a* b").wrapIndent, 3U);
+    EXPECT_EQ(show(u"- plain").wrapIndent, 2U);
+    // A paragraph inside an item likewise.
+    const auto r = registry().renderDocument(Lines{u"- a", u"", u"  **b** c"});
+    EXPECT_EQ(r[2].wrapIndent, 4U);
+}

@@ -7,6 +7,7 @@
 
 #include "editor_formats.hpp"
 #include "hitokoto/core/markdown.hpp"
+#include "hitokoto/core/ordered_list.hpp"
 #include "hitokoto/core/reveal.hpp"
 
 #include <QElapsedTimer>
@@ -137,14 +138,30 @@ private:
     /// under (in `ranges`).
     void alignListLine(const QTextBlock& block, const core::LineRender& render,
                        QList<QTextLayout::FormatRange>& ranges);
-    /// S055: keeps where the line stands in its list and gives the layout its list indent and hang.
-    void applyListPlace(const QTextBlock& block, const core::LineRender& render);
+    /// S055: keeps where the line stands in its list and gives the layout its list indent, hang and
+    /// (S053) the pad before its number.
+    void applyListPlace(const QTextBlock& block, const core::LineRender& render, qreal numberPad);
     /// The nearest list item line above `block` at `depth` (1 + nesting depth): the open item at
     /// that depth. Invalid if a shallower item or `kListLookback` lines come first.
     [[nodiscard]] QTextBlock listItemAbove(const QTextBlock& block, std::uint8_t depth);
     /// How far right of its line start the text (`toText`) or the content column of the item on
     /// `item` stands, measured on its laid-out first line.
     [[nodiscard]] std::optional<qreal> listItemOffset(const QTextBlock& item, bool toText);
+    /// S053, decision 8: the digits of the widest number of the ordered list `block` is an item of
+    /// (0: none), from the lists found last or by walking the list.
+    [[nodiscard]] std::uint8_t numberColumnOf(const QTextBlock& block);
+    /// Keeps `extent` among the lists found last.
+    void rememberNumberList(const core::OrderedListExtent& extent);
+    /// How far right of its line start the number of an ordered item rendered as `render` (with
+    /// `ranges`, of `text`) moves so that it ends in its list's number column.
+    [[nodiscard]] qreal numberPadFor(const core::LineRender& render, const QList<QTextLayout::FormatRange>& ranges,
+                                     const QString& text) const;
+    /// After an edit of lines `first` to `last` that may change lists: restyles the items of the
+    /// lists around it whose number column changed.
+    void recheckNumberColumns(int first, int last);
+    /// After `block` was styled: if lines align to it as a list item and its prefix is no longer
+    /// as wide as they were aligned to, restyles the lines inside the item.
+    void recheckItemOffsets(const QTextBlock& block);
     /// The line after `block` when the table element needs it as lookahead, else empty.
     [[nodiscard]] static QString nextLineFor(const QTextBlock& block, core::BlockState state, const QString& text);
     [[nodiscard]] int expectedStyle(int blockNumber) const noexcept;
@@ -308,6 +325,18 @@ private:
     FrontMatterSearch frontMatter_;
     QTimer frontMatterSearch_;
     std::vector<std::pair<const void*, std::function<bool()>>> pendingWork_;
+    /// S053, decision 8: ordered lists found last (their first and last item, column, delimiter and
+    /// widest number), so that styling the items of a list walks it once. Forgotten on an edit that
+    /// can change a list.
+    struct NumberList {
+        int first = 0;
+        int last = 0;
+        std::uint32_t column = 0;
+        char16_t delimiter = 0;
+        std::uint8_t digits = 0;
+        std::vector<std::size_t> items;
+    };
+    std::vector<NumberList> numberLists_;
     int blockCount_ = 1;  ///< block count after the last change seen
     QTimer idle_;
     int idleNext_ = 0;

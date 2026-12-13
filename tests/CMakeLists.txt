@@ -38,6 +38,7 @@ add_executable(hitokoto_core_tests
     core/test_s053_numbered_lists.cpp
     core/test_s055_list_indentation.cpp
     core/test_s056_blank_lines_paragraph_spacing.cpp
+    core/test_s057_heading_wrap_indent.cpp
     core/test_s004_save.cpp
     core/test_s005_theme.cpp
     core/test_s007_large_files.cpp

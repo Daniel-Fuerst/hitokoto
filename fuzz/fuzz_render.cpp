@@ -7,12 +7,15 @@
 // closed front matter, and the whole input as lines, go to the properties parser (S024, ADR 0007):
 // it returns, and every line and column it reports lies in its input. What it reads, and the whole
 // input, written back as a key, a value or a list item (S025) is one line that can be saved and
-// reads back as it was. A line above the bounds of
+// reads back as it was. S053, decision 8: a numbered item stands in a column at least as wide as its
+// number, that of its list's widest number, and the lists around any line are items of the document.
+// S055/S057: a wrap indent lies in its line. A line above the bounds of
 // S007 shows no inline formatting; it is rendered once more by a registry without the bounds, with
 // the same guarantees, so that the inline elements also see long lines (they render a line in
 // linear time: a run with a large -max_len and a -timeout shows an input that does not).
 #include "hitokoto/core/list_indent.hpp"
 #include "hitokoto/core/markdown.hpp"
+#include "hitokoto/core/ordered_list.hpp"
 #include "hitokoto/core/properties.hpp"
 #include "hitokoto/core/text_codec.hpp"
 
@@ -239,6 +242,30 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         }
         if (!frontMatter && i + 1 < lines.size() && r.blockState != states[i + 1])
             std::abort();
+        if (r.wrapIndent > lines[i].size() + 4)
+            std::abort();
+    }
+    // S053, decision 8.
+    const hitokoto::core::LineAt lineAt = [&lines](std::size_t i) -> std::optional<std::u16string> {
+        return i < lines.size() ? std::optional<std::u16string>{lines[i]} : std::nullopt;
+    };
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto& r = document[i];
+        if (r.numberDigits == 0) {
+            if (r.numberColumn != 0)
+                std::abort();
+            continue;
+        }
+        const auto extent = hitokoto::core::orderedListExtent(lineAt, i);
+        if (r.numberDigits > 9 || r.numberColumn < r.numberDigits || !extent || r.numberColumn != extent->digits ||
+            std::find(extent->items.begin(), extent->items.end(), i) == extent->items.end())
+            std::abort();
+    }
+    if (!lines.empty()) {
+        for (const std::size_t item : hitokoto::core::orderedListsAround(lineAt, 0, lines.size() / 2, 64)) {
+            if (item >= lines.size() || !hitokoto::core::parseOrderedLine(lines[item]))
+                std::abort();
+        }
     }
     // S024: the YAML of closed front matter (lines 1 to before the closing one), and every line.
     std::size_t close = 0;

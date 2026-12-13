@@ -84,6 +84,18 @@ int reindentAndRenumber(const QTextBlock& block, bool outdent, const core::Block
 
 }  // namespace
 
+void endStepAtCaret(const QTextCursor& edit, int caret) {
+    // A blank written at the caret and removed again: the last change is a removal at the caret.
+    // Not the other way round: a step that ends with an insertion before the caret would take the
+    // letters typed after it into its undo step (Qt merges an insertion into one that ends there).
+    QTextCursor again(edit.document());
+    again.setPosition(caret);
+    again.insertText(QStringLiteral(" "));
+    again.setPosition(caret);
+    again.setPosition(caret + 1, QTextCursor::KeepAnchor);
+    again.removeSelectedText();
+}
+
 ListEditing::ListEditing(std::function<bool(const QTextBlock&)> inCodeBlock,
                          std::function<core::BlockState(const QTextBlock&)> stateBefore)
     : inCodeBlock_(std::move(inCodeBlock)), stateBefore_(std::move(stateBefore)) {}
@@ -128,6 +140,7 @@ ListEditing::Outcome ListEditing::enter(QTextCursor& cursor) const {
         } else {
             cursor.removeSelectedText();
         }
+        endStepAtCaret(cursor, cursor.position());
         cursor.endEditBlock();
         return Outcome::CaretPlaced;
     }
@@ -137,6 +150,7 @@ ListEditing::Outcome ListEditing::enter(QTextCursor& cursor) const {
         const QString prefix = task.has_value() ? toQString(core::continuedTaskPrefix(view(block.text())))
                                                 : block.text().left(static_cast<qsizetype>(info->prefixLength));
         cursor.insertText(QLatin1Char('\n') + prefix);
+        endStepAtCaret(cursor, cursor.position());
         cursor.endEditBlock();
         return Outcome::CaretPlaced;
     }
@@ -171,6 +185,7 @@ ListEditing::Outcome ListEditing::enterOrdered(QTextCursor& cursor) const {
         applyNumberEdits(document, core::renumberAfterReindent(
                                        linesOf(document), index, info->column, info->delimiter,
                                        nested ? core::ReindentKind::Outdented : core::ReindentKind::Removed));
+        endStepAtCaret(cursor, cursor.position());
         cursor.endEditBlock();
         return Outcome::CaretPlaced;
     }
@@ -181,6 +196,7 @@ ListEditing::Outcome ListEditing::enterOrdered(QTextCursor& cursor) const {
     }
     cursor.insertText(QLatin1Char('\n') + toQString(core::nextOrderedPrefix(view(line), *info)));
     applyNumberEdits(document, core::renumberOrderedList(linesOf(document), index + 1U));
+    endStepAtCaret(cursor, cursor.position());
     cursor.endEditBlock();
     return Outcome::CaretPlaced;
 }
@@ -219,6 +235,7 @@ ListEditing::Outcome ListEditing::tab(QTextCursor& cursor, bool outdent) const {
                          linesOf(doc), static_cast<std::size_t>(startBlock.blockNumber()), before->column,
                          before->delimiter, outdent ? core::ReindentKind::Outdented : core::ReindentKind::Indented));
         }
+        endStepAtCaret(cursor, cursor.position());
         cursor.endEditBlock();
         return Outcome::CaretPlaced;
     }
@@ -247,6 +264,7 @@ ListEditing::Outcome ListEditing::tab(QTextCursor& cursor, bool outdent) const {
     for (const auto& [number, entering] : items) {
         (void)reindentAndRenumber(doc->findBlockByNumber(number), outdent, entering);
     }
+    endStepAtCaret(cursor, cursor.position());
     cursor.endEditBlock();
     return Outcome::Edited;
 }

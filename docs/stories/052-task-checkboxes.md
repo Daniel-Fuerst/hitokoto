@@ -39,8 +39,8 @@ with a click, so that the list reads and works like a checklist while the file s
 6. **Lists continue as tasks.** Enter in a task item with text continues the list with an unchecked
    task item of the same indentation and marker (`  * [x] done` → `  * [ ] `). Enter in an empty task
    item (no text after the box) ends it as Enter ends an empty bullet (S003): a nested item is
-   outdented, a top-level item becomes a blank line. Tab and Shift+Tab indent and outdent task items
-   as bullets.
+   outdented (since S055 to its parent's column), a top-level item becomes a blank line. Tab and
+   Shift+Tab indent and outdent task items as bullets (since S055 by the content column).
 7. **Checked items read as done:** their text takes `task.done-text` and, unless
    `task.done-strikethrough` is 0, a line through it.
 8. **Paragraph rules as for bullets** (S023, ADR 0006): a task item opens paragraph text at the
@@ -97,11 +97,13 @@ with a click, so that the list reads and works like a checklist while the file s
 - Then after the blank behind `]` the line shows a box, and the text `milk` follows it
 
 **Scenario: Enter continues and ends task lists**
-- Given `  * [x] done` with the caret at its end
+- Given `* a` / `  * [x] done` with the caret at the end of `done` (since S055 a nested item needs a
+  parent; a lone `  * [x] done` is a top-level item)
 - When I press Enter
 - Then a new line `  * [ ] ` follows and shows an empty box with the caret after it
 - When I press Enter again
-- Then the new line reads `* [ ] `; pressing Enter once more leaves it empty
+- Then the new line reads `* [ ] ` (outdented to its parent's column, S055); pressing Enter once
+  more leaves it empty
 
 **Scenario: checked text reads as done**
 - Given `- [x] bread` and `- [ ] milk`

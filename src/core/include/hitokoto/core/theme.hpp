@@ -96,7 +96,7 @@ struct ParagraphTokens {
 /// Tokens of `[ordered-list]` (S053); resolved by orderedListStyle().
 struct OrderedListTokens {
     std::optional<Color> text, marker;
-    std::optional<double> weight;
+    std::optional<double> weight, rightAlign;
     std::optional<std::string> fontFamily;
     friend bool operator==(const OrderedListTokens&, const OrderedListTokens&) = default;
 };
@@ -428,6 +428,7 @@ struct OrderedListStyle {
     Color marker;  ///< the number while the line is revealed
     int weight = 400;
     std::string fontFamily;  ///< empty = editor font
+    bool rightAlign = true;  ///< the numbers of a list end in one column (S053, decision 8)
     friend bool operator==(const OrderedListStyle&, const OrderedListStyle&) = default;
 };
 

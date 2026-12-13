@@ -21,6 +21,7 @@
 #include <QTextDocumentFragment>
 #include <QTextLayout>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -237,6 +238,43 @@ inline QString differenceFromTheReference(ui::EditorWidget* editor) {
                 .arg(got.gap)
                 .arg(want.gap);
         }
+    }
+    return {};
+}
+
+/// Runs `edit` on the editor of `f`, then undo and redo. After the redo the text is the edited text
+/// and the caret stands where the edit left it, and a letter typed then lands there and is undone on
+/// its own (defect D1 of the S050-S055 audit: Qt puts the caret at the end of the last change of a
+/// step it redoes, and a list edit's last change can be the indentation or another line's number).
+/// Empty if so, else what differs.
+inline QString redoRestoresTheCaret(Fixture& f, const std::function<void()>& edit) {
+    ui::EditorWidget* e = f.editor();
+    edit();
+    f.settle();
+    const QString edited = e->toPlainText();
+    const int caret = e->textCursor().position();
+    e->undo();
+    f.settle();
+    e->redo();
+    f.settle();
+    if (e->toPlainText() != edited) {
+        return QStringLiteral("redo gives \"%1\", not \"%2\"").arg(e->toPlainText(), edited);
+    }
+    if (e->textCursor().position() != caret) {
+        return QStringLiteral("after the redo the caret is at %1, not at %2")
+            .arg(e->textCursor().position())
+            .arg(caret);
+    }
+    keyClicks(e, QStringLiteral("z"));
+    QString typed = edited;
+    typed.insert(caret, QLatin1Char('z'));
+    if (e->toPlainText() != typed) {
+        return QStringLiteral("typing after the redo gives \"%1\"").arg(e->toPlainText());
+    }
+    e->undo();
+    f.settle();
+    if (e->toPlainText() != edited) {
+        return QStringLiteral("one undo after typing gives \"%1\", not \"%2\"").arg(e->toPlainText(), edited);
     }
     return {};
 }

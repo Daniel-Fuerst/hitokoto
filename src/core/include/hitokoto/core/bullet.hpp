@@ -20,11 +20,4 @@ struct BulletLineInfo {
 /// If `line` is a bullet item, returns its prefix information; else nullopt.
 [[nodiscard]] std::optional<BulletLineInfo> parseBulletLine(std::u16string_view line);
 
-/// Returns the new line with one level of indentation added (2 spaces before marker).
-[[nodiscard]] std::u16string indentBulletLine(std::u16string_view line);
-
-/// Returns the new line with one level of indentation removed (up to 2 spaces before marker),
-/// or the original line if it is already at the top level.
-[[nodiscard]] std::u16string outdentBulletLine(std::u16string_view line);
-
 }  // namespace hitokoto::core

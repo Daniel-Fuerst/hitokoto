@@ -4,6 +4,7 @@
 #include "block_data.hpp"
 #include "block_layout.hpp"
 #include "block_user_state.hpp"
+#include "hitokoto/core/ordered_list.hpp"
 #include "qt_bridge.hpp"
 
 #include <QElapsedTimer>
@@ -44,6 +45,9 @@ constexpr qint64 kParagraphSearchNanoseconds = 2'000'000;
 constexpr int kSynchronousLevelLines = 2048;
 // Ranges up to this size are styled synchronously; larger ones on screen + in idle slices.
 constexpr int kSynchronousLimit = 400;
+/// An item's lines are near it; past this many lines a line keeps its natural widths (S055), and a
+/// changed item restyles no further (recheckItemOffsets).
+constexpr int kListLookback = 512;
 constexpr qint64 kSliceNanoseconds = 6'000'000;
 // Searching the fences of a code block (S021) runs synchronously for this long, then in slices.
 constexpr qint64 kFenceSearchNanoseconds = 4'000'000;
@@ -148,6 +152,56 @@ std::optional<int> storedLink(const QTextBlock& block) {
 std::u16string_view viewOrEmpty(const QString& text) {
     return text.isEmpty() ? std::u16string_view{} : view(text);
 }
+
+/// The lines of `document` for a walk of the core. A walk reads neighbouring lines, so the block
+/// read last is the start for the next one: a step costs no search through the document.
+core::LineAt linesOf(const QTextDocument* document) {
+    // The block's number is kept beside it: QTextBlock::blockNumber() searches the document.
+    return [document, last = QTextBlock{}, lastNumber = -1](std::size_t i) mutable -> std::optional<std::u16string> {
+        if (i > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+            return std::nullopt;
+        }
+        const int number = static_cast<int>(i);
+        constexpr int kNear = 8;
+        if (last.isValid() && std::abs(lastNumber - number) <= kNear) {
+            for (; last.isValid() && lastNumber < number; ++lastNumber) {
+                last = last.next();
+            }
+            for (; last.isValid() && lastNumber > number; --lastNumber) {
+                last = last.previous();
+            }
+        } else {
+            last = document->findBlockByNumber(number);
+            lastNumber = number;
+        }
+        return last.isValid() ? std::optional<std::u16string>{last.text().toStdU16String()} : std::nullopt;
+    };
+}
+
+/// Whether an edit at `position` that stays in one line leaves that line's place in a list as it
+/// is: the first word of the line and a blank after it lie before the edit, so its indentation,
+/// its being a list item, its number and delimiter, and its being blank do not change (S053,
+/// decision 8: typing in an item's text walks no list).
+bool keepsListShape(const QTextBlock& block, int position) {
+    const QString text = block.text();
+    const int column = position - block.position();
+    int i = 0;
+    while (i < text.size() && (text[i] == QLatin1Char(' ') || text[i] == QLatin1Char('\t'))) {
+        ++i;
+    }
+    if (i >= column) {
+        return false;
+    }
+    while (i < text.size() && text[i] != QLatin1Char(' ') && text[i] != QLatin1Char('\t')) {
+        ++i;
+    }
+    return i < column;
+}
+
+/// Lists kept by the styler; the oldest goes when a new one comes.
+constexpr std::size_t kNumberListsKept = 16;
+/// Lines walked away from an edit to find the lists around it (S053, decision 8).
+constexpr std::size_t kNumberListReach = 2048;
 }  // namespace
 
 BlockStyler::BlockStyler(QTextDocument* document, const core::ElementRegistry& registry,
@@ -254,6 +308,13 @@ core::LineRender BlockStyler::renderLine(const QTextBlock& block, core::Paragrap
     lastRenderedBlank_ = blank;
     core::ParagraphLink ignored;
     auto render = registry_.render(view(text), context, link != nullptr ? *link : ignored);
+    if (render.numberDigits != 0) {
+        // S053, decision 8: an ordered item is shown in the number column of its list.
+        context.numberDigits = numberColumnOf(block);
+        if (context.numberDigits > render.numberDigits) {
+            render = registry_.render(view(text), context);
+        }
+    }
     if (render.blockState.underlinable()) {
         // S023: a line of paragraph text is a setext heading line if its paragraph ends in an
         // underline below (ADR 0006); most paragraphs do not, and the level is cached.
@@ -294,7 +355,7 @@ void BlockStyler::styleBlock(const QTextBlock& block) {
     }
     updateParagraphAbove(block, render, link);
     const auto ranges = formatRanges(block, render, text);
-    applyListPlace(block, render);
+    applyListPlace(block, render, numberPadFor(render, ranges, text));
     // Skip the relayout if nothing was and nothing is formatted (most body lines).
     const bool changed = !(ranges.isEmpty() && layout->formats().isEmpty());
     setStyled(mutableBlock, expectedStyle(block.blockNumber()));
@@ -321,6 +382,7 @@ void BlockStyler::styleBlock(const QTextBlock& block) {
         document_->markContentsDirty(block.position(), block.length());
     }
     busy_ = false;
+    recheckItemOffsets(block);
 }
 
 void BlockStyler::applyBlockSpacing(const QTextBlock& block, const core::LineRender& render) {
@@ -386,8 +448,6 @@ void BlockStyler::applyParagraphFlow(const QTextBlock& block, const core::LineRe
 }
 
 QTextBlock BlockStyler::listItemAbove(const QTextBlock& block, std::uint8_t depth) {
-    // An item's lines are near it; past this many lines the line keeps its natural widths.
-    constexpr int kListLookback = 512;
     int steps = 0;
     for (QTextBlock b = block.previous(); b.isValid() && steps < kListLookback; b = b.previous(), ++steps) {
         std::uint8_t found = 0;
@@ -430,7 +490,151 @@ std::optional<qreal> BlockStyler::listItemOffset(const QTextBlock& item, bool to
         const QFontMetricsF metrics(document_->defaultFont());
         x += (chars - length) * metrics.horizontalAdvance(QLatin1Char(' '));
     }
-    return x - line0.x();
+    // From where the item's line starts before a padded number (S053): the lines that align to it
+    // start there too.
+    const qreal offset = x - line0.x() + layout->numberPad(item);
+    // Remembered for the lines that align to it (recheckItemOffsets).
+    (toText ? const_cast<BlockData*>(data)->textOffset : const_cast<BlockData*>(data)->contentOffset) = offset;
+    return offset;
+}
+
+void BlockStyler::recheckItemOffsets(const QTextBlock& block) {
+    const auto* data = dynamic_cast<const BlockData*>(block.userData());
+    if (data == nullptr || data->itemDepth == 0 || (!data->contentOffset && !data->textOffset)) {
+        return;
+    }
+    const auto content = data->contentOffset;
+    const auto text = data->textOffset;
+    const std::uint8_t depth = data->itemDepth;
+    bool changed = false;
+    if (content) {
+        changed = listItemOffset(block, false) != content;
+    }
+    if (text) {
+        changed = listItemOffset(block, true) != text || changed;
+    }
+    if (!changed) {
+        return;
+    }
+    // The lines inside the item follow it: up to the next item at its depth or above it, within
+    // the lines listItemAbove looks back over.
+    int steps = 0;
+    for (QTextBlock b = block.next(); b.isValid() && steps < kListLookback; b = b.next(), ++steps) {
+        const auto* below = dynamic_cast<const BlockData*>(b.userData());
+        if (below != nullptr && below->itemDepth != 0 && below->itemDepth <= depth) {
+            break;
+        }
+        const auto entering = cachedBlockState(b.previous());
+        if (entering && entering->list.depth < depth) {
+            break;
+        }
+        restyleLater(b);
+    }
+}
+
+std::uint8_t BlockStyler::numberColumnOf(const QTextBlock& block) {
+    const QString text = block.text();
+    const auto info = core::parseOrderedLine(view(text));
+    if (!info) {
+        return 0;
+    }
+    const int number = block.blockNumber();
+    for (const NumberList& list : numberLists_) {
+        if (number >= list.first && number <= list.last && list.column == info->column &&
+            list.delimiter == info->delimiter) {
+            return list.digits;
+        }
+    }
+    const auto extent = core::orderedListExtent(linesOf(document_), static_cast<std::size_t>(number));
+    if (!extent || extent->items.empty()) {
+        return 0;
+    }
+    rememberNumberList(*extent);
+    return extent->digits;
+}
+
+void BlockStyler::rememberNumberList(const core::OrderedListExtent& extent) {
+    if (numberLists_.size() >= kNumberListsKept) {
+        numberLists_.erase(numberLists_.begin());
+    }
+    numberLists_.push_back({static_cast<int>(extent.items.front()), static_cast<int>(extent.items.back()),
+                            extent.column, extent.delimiter, extent.digits, extent.items});
+}
+
+qreal BlockStyler::numberPadFor(const core::LineRender& render, const QList<QTextLayout::FormatRange>& ranges,
+                                const QString& text) const {
+    if (render.numberDigits == 0 || !formats_.orderedList().rightAlign) {
+        return 0;
+    }
+    const auto run = std::find_if(render.runs.begin(), render.runs.end(), [](const core::StyleRun& r) {
+        return r.role == core::Role::ListNumber || r.role == core::Role::ListNumberMarker;
+    });
+    if (run == render.runs.end()) {
+        return 0;
+    }
+    const int start = static_cast<int>(run->span.start);
+    QTextCharFormat format;
+    for (const auto& range : ranges) {
+        if (range.start <= start && start < range.start + range.length) {
+            format = range.format;
+            break;
+        }
+    }
+    // The column is as wide as the widest digit times the column's digits: the delimiters of all
+    // items then end at one x, whatever digits a font draws narrower.
+    const QFontMetricsF metrics(format.font().resolve(document_->defaultFont()));
+    qreal widest = 0;
+    for (char16_t digit = u'0'; digit <= u'9'; ++digit) {
+        widest = std::max(widest, metrics.horizontalAdvance(QChar(digit)));
+    }
+    const qreal own = metrics.horizontalAdvance(text.mid(start, render.numberDigits));
+    return std::max<qreal>(0, widest * render.numberColumn - own);
+}
+
+void BlockStyler::recheckNumberColumns(int first, int last) {
+    const auto lines = linesOf(document_);
+    const auto anchors = core::orderedListsAround(lines, static_cast<std::size_t>(std::max(first, 0)),
+                                                  static_cast<std::size_t>(std::max(last, 0)), kNumberListReach);
+    std::vector<std::pair<int, int>> checked;  // first and last item of the lists looked at
+    for (const std::size_t anchor : anchors) {
+        const auto number = static_cast<int>(anchor);
+        const auto info = core::parseOrderedLine(view(document_->findBlockByNumber(number).text()));
+        if (!info) {
+            continue;
+        }
+        // Styling the edited lines may have found the list already (the lists are forgotten before).
+        const auto holds = [&](const NumberList& list) {
+            return number >= list.first && number <= list.last && list.column == info->column &&
+                   list.delimiter == info->delimiter;
+        };
+        if (std::any_of(checked.begin(), checked.end(), [&](const std::pair<int, int>& list) {
+                return number >= list.first && number <= list.second;
+            })) {
+            continue;  // an item of a list looked at (the anchors of one list share its range)
+        }
+        auto found = std::find_if(numberLists_.begin(), numberLists_.end(), holds);
+        if (found == numberLists_.end()) {
+            const auto extent = core::orderedListExtent(lines, anchor);
+            if (!extent || extent->items.empty()) {
+                continue;
+            }
+            rememberNumberList(*extent);
+            found = std::prev(numberLists_.end());
+        }
+        checked.emplace_back(found->first, found->last);
+        const NumberList list = *found;  // restyleLater leaves numberLists_ alone, but a copy is plain
+        QTextBlock b = document_->findBlockByNumber(list.first);
+        int at = list.first;
+        for (const std::size_t item : list.items) {
+            for (; b.isValid() && at < static_cast<int>(item); ++at) {
+                b = b.next();
+            }
+            const auto* data = dynamic_cast<const BlockData*>(b.userData());
+            if (data == nullptr || data->numberColumn != list.digits) {
+                restyleLater(b);
+            }
+        }
+    }
 }
 
 QList<QTextLayout::FormatRange> BlockStyler::formatRanges(const QTextBlock& block, const core::LineRender& render,
@@ -478,7 +682,7 @@ void BlockStyler::alignListLine(const QTextBlock& block, const core::LineRender&
     }
 }
 
-void BlockStyler::applyListPlace(const QTextBlock& block, const core::LineRender& render) {
+void BlockStyler::applyListPlace(const QTextBlock& block, const core::LineRender& render, qreal numberPad) {
     qreal hang = -1;
     if (render.hangDepth != 0) {
         const QTextBlock item = listItemAbove(block, render.hangDepth);
@@ -495,12 +699,13 @@ void BlockStyler::applyListPlace(const QTextBlock& block, const core::LineRender
     if (data != nullptr) {
         data->itemDepth = render.itemDepth;
         data->contentChars = render.contentChars;
+        data->numberColumn = render.numberColumn;
         if (data->empty()) {
             const_cast<QTextBlock&>(block).setUserData(nullptr);
         }
     }
     if (auto* layout = qobject_cast<BlockLayout*>(document_->documentLayout())) {
-        layout->setListPlace(block, render.listLine, hang);
+        layout->setListPlace(block, render.listLine, hang, numberPad);
     }
 }
 
@@ -792,6 +997,14 @@ void BlockStyler::onContentsChange(int position, int charsRemoved, int charsAdde
     const int countBefore = blockCount_;
     const int delta = document_->blockCount() - countBefore;
     updateExtentAfterEdit(position, charsAdded);
+    // S053, decision 8: an edit that can change a list forgets the lists found (their lines may
+    // have moved too) and checks the number columns around it once the edited lines are styled.
+    const QTextBlock editStart = document_->findBlock(position);
+    const bool listsKept = delta == 0 && editStart == document_->findBlock(position + charsAdded) &&
+                           editStart.isValid() && keepsListShape(editStart, position);
+    if (!listsKept) {
+        numberLists_.clear();
+    }
     QTextBlock first = document_->findBlock(position);
     // A table header depends on the line below it (S018): restyle the line above the change too.
     if (first.isValid() && first.previous().isValid() && first.previous().text().contains(QLatin1Char('|'))) {
@@ -823,6 +1036,9 @@ void BlockStyler::onContentsChange(int position, int charsRemoved, int charsAdde
     updateUnderlineAfterEdit(firstNumber, lastNumber, delta);
     frontMatterAfterEdit(firstNumber, lastNumber);
     styleRange(firstNumber, std::min(lastNumber + 1, document_->blockCount() - 1));
+    if (!listsKept) {
+        recheckNumberColumns(firstNumber, lastNumber);
+    }
     if (first.isValid() && first.previous().isValid()) {
         if (!isStyled(first.previous())) {
             // Not styled yet, as while a file is opened in chunks: the idle styler styles it with

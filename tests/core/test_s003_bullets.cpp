@@ -74,7 +74,8 @@ TEST(S003_Bullets, WrapIndentPointsToContentStart) {
     EXPECT_EQ(show(u"    * item").wrapIndent, 6u);
     EXPECT_EQ(show(u"-   three spaces").wrapIndent, 4u);
     EXPECT_EQ(show(u"plain text").wrapIndent, 0u);
-    EXPECT_EQ(show(u"# Heading").wrapIndent, 0u);
+    // S057: a concealed heading wraps under its text; a revealed one at the margin.
+    EXPECT_EQ(show(u"# Heading", true).wrapIndent, 0u);
 }
 
 TEST(S003_Bullets, ParseBulletLineIdentifiesPrefixAndEmptyState) {
@@ -94,17 +95,6 @@ TEST(S003_Bullets, ParseBulletLineIdentifiesPrefixAndEmptyState) {
     EXPECT_FALSE(parseBulletLine(u"plain text").has_value());
     EXPECT_FALSE(parseBulletLine(u"# Heading").has_value());
     EXPECT_FALSE(parseBulletLine(u"---").has_value());
-}
-
-TEST(S003_Bullets, IndentAndOutdentBulletLine) {
-    EXPECT_EQ(indentBulletLine(u"- milk"), u"  - milk");
-    EXPECT_EQ(indentBulletLine(u"  * milk"), u"    * milk");
-
-    EXPECT_EQ(outdentBulletLine(u"    * milk"), u"  * milk");
-    EXPECT_EQ(outdentBulletLine(u"  - milk"), u"- milk");
-    EXPECT_EQ(outdentBulletLine(u"- milk"), u"- milk");
-    EXPECT_EQ(outdentBulletLine(u"\t+ milk"), u"+ milk");
-    EXPECT_EQ(outdentBulletLine(u" + milk"), u"+ milk");
 }
 
 TEST(S003_Bullets, NonItemsArePlainText) {

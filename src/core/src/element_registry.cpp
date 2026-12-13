@@ -607,6 +607,26 @@ void ElementRegistry::renderListPlace(const Classified& c, const LineContext& co
     }
 }
 
+void ElementRegistry::wrapAtTheFirstVisibleCharacter(LineRender& out) {
+    // S055 and S057 (defect D3 of the audit of S050-S055): wrapped lines start where the first
+    // character that is drawn starts, not before markers concealed at the start of the text (`**`),
+    // which keep about a pixel each (ADR 0003).
+    if (out.wrapIndent == 0) {
+        return;
+    }
+    bool moved = true;
+    while (moved) {
+        moved = false;
+        for (const HiddenRange& h : out.hidden) {
+            if ((h.mode == HideMode::Collapse || h.mode == HideMode::ZeroWidth) && h.span.start <= out.wrapIndent &&
+                out.wrapIndent < h.span.end()) {
+                out.wrapIndent = h.span.end();
+                moved = true;
+            }
+        }
+    }
+}
+
 LineRender ElementRegistry::render(std::u16string_view line, const LineContext& context) const {
     ParagraphLink link;
     return render(line, context, link);
@@ -743,6 +763,9 @@ LineRender ElementRegistry::render(std::u16string_view line, const LineContext& 
             }
             splitAroundInlineRuns(out, firstInlineRun);
             carveLinkTextAroundOtherRuns(out);
+            if (!(c.kind == Kind::Text && c.continues)) {
+                wrapAtTheFirstVisibleCharacter(out);  // a continuing line wraps as its paragraph's first
+            }
             break;
         }
     }
@@ -823,8 +846,12 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
             shown[i] = true;
         }
     }
+    const LineAt lineAt = [&lines](std::size_t i) -> std::optional<std::u16string> {
+        return i < lines.size() ? std::optional<std::u16string>{lines[i]} : std::nullopt;
+    };
     std::vector<LineRender> out;
     out.reserve(count);
+    std::vector<std::uint8_t> numberDigits(count, 0);
     const bool revealedOne = !revealed.empty() && revealed.first == revealed.last;
     for (std::size_t i = 0; i < count; ++i) {
         LineContext context{shown[i], before[i], nextOf(i), levels[i], paraShown[i], nextNextOf(i)};
@@ -832,6 +859,12 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
         context.afterBlock = i > 0 && blocks::firstNonBlank(lines[i - 1]) != lines[i - 1].size();
         context.revealedAlone = revealedOne && revealed.first == static_cast<std::int64_t>(i);
         out.push_back(render(lines[i], context));
+        if (out.back().numberDigits != 0) {
+            // S053, decision 8: a numbered item is shown in the column of its list's widest number.
+            numberDigits[i] = numberColumn(lineAt, i, before[i], nextOf(i));
+            context.numberDigits = numberDigits[i];
+            out.back() = render(lines[i], context);
+        }
     }
     // S021: a range in a code block reveals the opening fence of the block that holds its first
     // line and the closing fence of the block that holds its last line; S047: the `$$` lines of a
@@ -861,7 +894,9 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
             }
         }
         if (!shown[fence]) {
-            out[fence] = render(lines[fence], {true, before[fence], nextOf(fence), levels[fence]});
+            LineContext context{true, before[fence], nextOf(fence), levels[fence]};
+            context.numberDigits = numberDigits[fence];
+            out[fence] = render(lines[fence], context);
         }
     };
     if (!revealed.empty()) {
@@ -869,6 +904,16 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
         revealFence(revealed.last, false);
     }
     return out;
+}
+
+std::uint8_t ElementRegistry::numberColumn(const LineAt& lines, std::size_t index, BlockState state,
+                                           std::u16string_view nextLine) const {
+    const auto line = lines(index);
+    if (!line) {
+        return 0;
+    }
+    const Classified c = classify(*line, state, nextLine);
+    return c.element != nullptr ? c.element->widestNumberInList(lines, index) : 0;
 }
 
 ElementRegistry ElementRegistry::withBuiltins() {

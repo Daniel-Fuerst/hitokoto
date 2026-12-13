@@ -7,6 +7,14 @@
   2026-11-28: the number is shown as written, in its own colour; Enter writes the next number and
   renumbers the items below; nesting by content column stays out of this story (entry "Indentation
   of bullet lists" in `unrefined.md`).
+- **Changed by S055** (2026-12-12): nesting follows the content column, not the indentation ÷ 2
+  (decision 1); Tab moves an item to its previous sibling's content column and Shift+Tab and Enter
+  on an empty nested item to its parent's column, not by the marker width (decisions 4 and 5). The
+  scenarios below still hold.
+- **Audit of S050–S055** (2026-12-13): decision 8 (the numbers of a list in one column, from
+  `unrefined.md`, "Numbers of an ordered list in one column", Armin, 2026-12-12), confirmed by the
+  user on 2026-12-13; a redo after Enter, Tab or Shift+Tab puts the caret where the key put it
+  (defect D1).
 - **Changes accepted behaviour of S023** ("Known deviations": an underline inside an ordered list
   item, `1. foo` / `   ---`, showed a break or text because ordered items were not rendered). An
   ordered item now opens paragraph text at its content column like a bullet (ADR 0006), so
@@ -52,9 +60,21 @@ plain Markdown.
 6. **Theming baseline (brief, section 8):** a new section `[ordered-list]` with `text` (colour of
    the concealed number, default `colors.bullet`, as the bullet dot), `marker` (colour when revealed,
    default `colors.marker`), `weight` (font weight, default 400) and `font-family` (default the
-   editor font). Documented in `docs/theming.md`.
+   editor font); since decision 8 also `right-align` (default 1). Documented in `docs/theming.md`.
 7. **Extension by addition (brief, section 5):** a new line element in its own file, registered with
    one line in `ElementRegistry::withBuiltins`; no file of another element changes.
+8. **The numbers of a list end in one column (2026-12-13).** On screen, a number narrower than the
+   widest number of its list is moved right, so that the delimiters of all items stand in one
+   column and their texts start in one column (`9.` stands under the `0.` of `10.`). The list is
+   decision 4's: the items at one column with one delimiter and the blank or further indented lines
+   between them, so each nesting level has its own column. The column is as wide as the widest
+   number's digits, each as wide as the font's widest digit. The file keeps the numbers as written;
+   nothing is padded in the text. The revealed line keeps the same place, so the text does not move
+   when the caret enters it. Children, continuation lines and window-wrapped lines align with the
+   moved text (S055). Theming: `ordered-list.right-align` (1, the default: one column; 0: every
+   number starts at the left, as before). An edit that can change a list (a line's indentation,
+   marker, number or blankness, a line added or removed) checks the columns of the lists around it
+   again; typing in an item's text walks no list.
 
 ## Acceptance scenarios
 
@@ -109,6 +129,37 @@ plain Markdown.
 - Given `1. a` / `   1. x` / `   1. y` / `2. b` / `- c` / `1. d` and Enter at the end of `1. a`
 - Then the nested items and `1. d` after the bullet are not changed; `2. b` becomes `3. b`
 
+**Scenario: numbers end in one column**
+- Given `8. eight` / `9. nine` / `10. ten` and `99. a` / `100. b`, the caret elsewhere
+- Then within each list the delimiters end in one column and the texts start in one column, within
+  half a pixel
+- When the caret is on `9. nine`
+- Then its text stays where it was
+
+**Scenario: each level has its column, children follow it**
+- Given `1. a` / (blank) / `   9. x` / `      - child` / `   10. y` / `2. …` (wider than the window)
+- Then `x` and `y` start in one column, `a` and the text of `2.` in another; the dot of `child`
+  stands under `x`; the wrapped lines of `2.` start under its text
+
+**Scenario: the column follows the list**
+- Given `8. a` / `9. b` and Enter at the end of `9. b`
+- Then `10. ` follows and `a` and `b` move right to the column of `10.`; undo moves them back
+- And every line equals the whole-document reference after each step
+
+**Scenario: left-aligned numbers from the theme**
+- Given a theme with `ordered-list.right-align = 0`
+- Then every number starts at the left, as before decision 8
+
+**Scenario: concealment quality (S009)**
+- Given `9. abc` / `10. b`
+- When I click just right of where `b` of `abc` starts
+- Then the caret is before `b`; Home puts it at the start of the line
+
+**Scenario: redo keeps the caret**
+- Given `1. a` / `2. b` / `3. c` and Enter at the end of `1. a`, then undo and redo
+- Then the caret is after the new `2. `, and a letter typed lands there, undone on its own; the same
+  for Tab, Shift+Tab and Enter on empty items
+
 ## Tests
 
 - **Core (`tests/core/test_s053_numbered_lists.cpp`):** `S053_NumberedLists` — parse rule (what is
@@ -120,3 +171,11 @@ plain Markdown.
   the item rules of decision 3.
 - **UI (`tests/ui/tst_s053_numbered_lists.cpp`):** number colour concealed and revealed, Enter
   continuation and renumbering in one undo step, Enter on an empty item, Tab and Shift+Tab.
+- **Decision 8 (2026-12-13):** core `NumberColumnIsTheWidestNumberOfTheList`,
+  `OrderedListExtentFindsItemsAndWidestNumber`, `ListsAroundAnEdit`, `ThemeTokensFallbackAndResolve`
+  (`right-align`); UI `numbersEndInOneColumn`, `nestedListsAndChildrenFollowTheColumn`,
+  `theColumnFollowsEdits`, `rightAlignFromTheTheme`, `caretAndClicksOnAPaddedItem`; `fuzz_render`
+  checks every item's column against its list; benchmark `s053_*` (one 1 MB list, hard budget
+  `s053_ordered_typing_max_ms`). CommonMark expectations checked with markdown-it-py 4.3.0
+  (mode `commonmark`).
+- **Defect D1:** UI `redoKeepsTheCaretWhereTheKeyPutIt`.

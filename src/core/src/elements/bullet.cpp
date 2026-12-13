@@ -111,18 +111,4 @@ std::optional<BulletLineInfo> parseBulletLine(std::u16string_view line) {
     };
 }
 
-std::u16string indentBulletLine(std::u16string_view line) {
-    return std::u16string(u"  ") + std::u16string(line);
-}
-
-std::u16string outdentBulletLine(std::u16string_view line) {
-    if (line.size() >= 2 && line.substr(0, 2) == u"  ") {
-        return std::u16string(line.substr(2));
-    }
-    if (!line.empty() && (line.front() == u' ' || line.front() == u'\t')) {
-        return std::u16string(line.substr(1));
-    }
-    return std::u16string(line);
-}
-
 }  // namespace hitokoto::core

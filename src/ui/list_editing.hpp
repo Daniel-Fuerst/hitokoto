@@ -17,6 +17,12 @@ class QTextBlock;
 
 namespace hitokoto::ui {
 
+/// Ends the open edit step of the document of `edit` with a change at `caret` that leaves the text
+/// as it is. Qt puts the caret after a redo where the step's last change happened, which for a list
+/// edit can be the indentation or another line's number; this puts it where the key put it (defect
+/// D1 of the S050-S055 audit).
+void endStepAtCaret(const QTextCursor& edit, int caret);
+
 class ListEditing {
 public:
     /// What a key did.

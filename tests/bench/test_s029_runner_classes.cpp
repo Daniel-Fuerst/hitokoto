@@ -46,6 +46,7 @@ const std::vector<std::string> kHardKeys = {
     "s007_bound_lines_typing_max_ms",
     "s007_long_lines_typing_max_ms",
     "s055_list_typing_max_ms",
+    "s053_ordered_typing_max_ms",
     "s031_paste_outlook_40x10_ms",
     "s031_paste_excel_40x10_ms",
     "s031_paste_outlook_400x10_ms",

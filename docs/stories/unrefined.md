@@ -390,44 +390,6 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   formula, and scrolling page by page with a cold cache; a baseline per runner class as the other
   UI benchmarks have.
 
-## Numbers of an ordered list in one column
-
-- **Seen:** 2026-12-12 (Armin, screenshot of a recipe with ten steps): the numbers are aligned at
-  their left edge, so the text of item 10 starts one digit further right than the text of items
-  1 to 9.
-- **Wanted (Armin):** the numbers right-aligned in the view only, so that the delimiters and the
-  text of all items stand in one column; the file keeps the numbers as written, no padding is
-  saved (Armin, 2026-12-12):
-
-  ```text
-   9. Text line 9
-  10. Text line 10
-  ```
-
-- **CommonMark:** says nothing about how the numbers are laid out; `9.` and `10.` are items of one
-  list. Browsers draw `<ol>` numbers outside the content, ending where the item text begins, so
-  the dots line up.
-- **hitokoto:** S053 (In progress) shows the number as written, in the `ordered-list` tokens, and
-  starts the item text right after it; the hanging indent follows the item's own text.
-- **Open:** the width of the number column (widest number of the list as S053 decision 4 defines
-  it, per nesting level); what the revealed line shows; whether this belongs to S053 before it is
-  Done or becomes a story of its own.
-
-## Wrapped lines start left of the first line
-
-- **Seen:** 2026-12-12 (Armin, screenshot): a heading that wraps (`Rote-` / `Vinaigrette`) shows
-  its second line about 3 px left of the first. In an ordered list, the continuation lines of an
-  item whose text starts with bold (`9. **Legieren:** …`) start about 1 px left of the bold text.
-- **CommonMark:** not concerned (layout of the rendered text).
-- **hitokoto:** concealed markers keep about 1 px per hidden character (ADR 0001, ADR 0003), so
-  the first line of `## Rote-Vinaigrette` starts after about 3 px of hidden `## `; a heading has no
-  wrap indent, so the following lines start at the margin. The hanging indent of a list item is
-  the x of the item's content column, which lies before the hidden `**`. Cause presumed, not
-  checked in the code.
-- **Open:** whether wrapped lines should start where the visible text of the first line starts
-  (wrap indent at the first visible character), or the residue of concealed markers at the start
-  of a line should be removed.
-
 ## Printing and PDF export
 
 - **Wanted:** 2026-12-12 (Armin): print the open document, or at least export it as PDF.
@@ -439,3 +401,35 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   formulas, front matter as properties or not); page size, margins, page breaks and headers or
   footers; theme tokens for print (a light theme on paper whatever the editor uses); whether it
   paints the editor's layout or lays the document out anew for pages.
+
+## Tabs in the indentation of list lines
+
+- **Seen:** 2026-12-12, known limit of S055 (pull request 94), confirmed in the audit of S050–S055
+  (2026-12-13).
+- **hitokoto:** a line indented with tabs nests by its columns (a tab to the next multiple of 4,
+  CommonMark 2.2), but its leading tabs are not widened to the width of the parent's prefix as
+  leading spaces are (S055, decision 5), so such a child or continuation line need not stand under
+  its parent's text. Enter, Tab and Shift+Tab write spaces.
+- **Open:** whether tabs should be widened like spaces, or replaced by spaces when a list key
+  touches the line. The user chose on 2026-12-13 not to fix it before S055 is accepted.
+
+## Styling long nested lists in the background
+
+- **Seen:** 2026-12-12, known limit of S055 (`docs/performance.md`, `s055_open_1mb_styled_ms`):
+  styling a 1 MB document of nested lists takes about 1.6 s against about 0.18 s for plain text.
+  It runs in idle slices; the first screen and typing stay within their budgets.
+- **Cause:** every line that aligns to an item lays the item out to measure its prefix.
+- **Open:** whether the prefix widths should be cached per item and font, or the background walk
+  measure only lines near the screen. The user chose on 2026-12-13 not to change it before S055 is
+  accepted.
+
+## Backspace at the start of an item's text
+
+- **Seen:** 2026-12-13, audit of S050–S055: Backspace at the start of an item's text deletes the
+  blank after the marker: `- a` becomes `-a` (no item any more), `  - b` becomes `  -b` and joins
+  the paragraph above as text, `1. a` becomes `1.a`. Only a task item has a rule (S052, decision 4:
+  the box goes, the line stays a bullet).
+- **Other editors:** Obsidian and Typora remove the marker (the line becomes a paragraph, or the
+  next outer item).
+- **Open:** whether Backspace there should remove the marker (and what a nested item becomes); a
+  story of its own once decided.

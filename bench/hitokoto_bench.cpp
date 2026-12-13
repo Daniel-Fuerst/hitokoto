@@ -162,6 +162,26 @@ QByteArray s055Document(qsizetype target) {
     return out;
 }
 
+/// S053, decision 8: about `target` bytes of one long ordered list (its numbers pass from four to
+/// five digits), hard-wrapped items and a nested ordered list in every tenth item, so that every
+/// item is shown in its list's number column.
+QByteArray s053Document(qsizetype target) {
+    QByteArray out = "# Steps\n\n";
+    out.reserve(target + 1024);
+    int i = 9'000;
+    while (out.size() < target) {
+        ++i;
+        const QByteArray n = QByteArray::number(i);
+        out += n + ". step " + n + " with text that is hard-wrapped over more\n" + QByteArray(n.size() + 2, ' ') +
+               "than one line of the item\n";
+        if (i % 10 == 0) {
+            const QByteArray indent(n.size() + 2, ' ');
+            out += "\n" + indent + "9. nested nine\n" + indent + "10. nested ten\n\n";
+        }
+    }
+    return out;
+}
+
 /// S024: front matter of `keys` top-level properties of every type, or (`nested`) one key whose
 /// value is a list of `keys` single-key mappings, followed by `body`.
 QByteArray s024Document(int keys, bool nested, const QByteArray& body) {
@@ -1194,6 +1214,7 @@ int main(int argc, char* argv[]) {
     const QString breaks10 =
         writeFile(dir, QStringLiteral("s023-10mb.md"), s023Document(qsizetype{10} * 1024 * 1024, 20000));
     const QString lists1 = writeFile(dir, QStringLiteral("s055-1mb.md"), s055Document(qsizetype{1024} * 1024));
+    const QString ordered1 = writeFile(dir, QStringLiteral("s053-1mb.md"), s053Document(qsizetype{1024} * 1024));
     const QString properties10 = writeFile(dir, QStringLiteral("s024-10mb.md"),
                                            s024Document(200, false, largeDocument(qsizetype{10} * 1024 * 1024)));
     const QString keys5000 = writeFile(dir, QStringLiteral("s024-keys.md"), s024Document(5000, false, "# Body\n"));
@@ -1322,6 +1343,20 @@ int main(int argc, char* argv[]) {
     r["s055_list_typing_p99_ms"] = typingLists.p99;
     r["s055_list_typing_max_ms"] = typingLists.max;
     r["s055_list_typing_over_16ms"] = typingLists.over16;
+    w.editor()->document()->setModified(false);
+    w.session()->newDocument();
+
+    // S053, decision 8: 1 MB of one ordered list whose items stand in its number column: opening
+    // and styling it, and typing in the middle of it (the keys at a line start and Enter change the
+    // list, and its column is checked again).
+    const auto openOrdered = medianOpen(w, ordered1, "s053_open_1mb");
+    r["s053_open_1mb_first_chunk_ms"] = openOrdered.firstChunkMs;
+    r["s053_open_1mb_styled_ms"] = openOrdered.styledMs;
+    const auto typingOrdered = stats(measureTyping(w, 200));
+    r["s053_ordered_typing_median_ms"] = typingOrdered.median;
+    r["s053_ordered_typing_p95_ms"] = typingOrdered.p95;
+    r["s053_ordered_typing_max_ms"] = typingOrdered.max;
+    r["s053_ordered_typing_over_16ms"] = typingOrdered.over16;
     w.editor()->document()->setModified(false);
     w.session()->newDocument();
 

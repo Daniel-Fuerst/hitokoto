@@ -28,24 +28,9 @@ struct OrderedLineInfo {
 /// If `line` is an ordered list item, returns its prefix information; else nullopt.
 [[nodiscard]] std::optional<OrderedLineInfo> parseOrderedLine(std::u16string_view line);
 
-/// Columns that Tab and Shift+Tab move an item by: the digits, the delimiter and one blank, so that
-/// an item indented once stands at the content column of a sibling written the same way.
-[[nodiscard]] std::uint32_t orderedMarkerWidth(const OrderedLineInfo& info) noexcept;
-
-/// `line` with `orderedMarkerWidth` blanks added before it (Tab).
-[[nodiscard]] std::u16string indentOrderedLine(std::u16string_view line);
-
-/// `line` with up to `orderedMarkerWidth` columns of leading blanks removed (Shift+Tab); the line as
-/// it is if it has none.
-[[nodiscard]] std::u16string outdentOrderedLine(std::u16string_view line);
-
 /// The prefix Enter writes for the item after `info` on `line`: the same indentation, the next
 /// number, the same delimiter and the same blanks after it (at least one).
 [[nodiscard]] std::u16string nextOrderedPrefix(std::u16string_view line, const OrderedLineInfo& info);
-
-/// Line `i` of a document, or nullopt past its end. Lets the renumbering walk a document without
-/// copying it.
-using LineAt = std::function<std::optional<std::u16string>(std::size_t)>;
 
 /// One number to rewrite: replace `digits` on line `line` by `text`.
 struct NumberEdit {
@@ -75,5 +60,22 @@ enum class ReindentKind : std::uint8_t {
 [[nodiscard]] std::vector<NumberEdit> renumberAfterReindent(const LineAt& lineAt, std::size_t index,
                                                             std::uint32_t oldColumn, char16_t delimiter,
                                                             ReindentKind kind);
+
+/// The items of one list (decision 4) and the width of its widest number (decision 8).
+struct OrderedListExtent {
+    std::vector<std::size_t> items;  ///< its item lines, top to bottom
+    std::uint32_t column = 0;        ///< column of the first digit of every item
+    char16_t delimiter = 0;
+    std::uint8_t digits = 0;  ///< digits of its widest number
+};
+
+/// The list that holds the item on line `index`; nullopt if that line is no ordered item.
+[[nodiscard]] std::optional<OrderedListExtent> orderedListExtent(const LineAt& lineAt, std::size_t index);
+
+/// The lists an edit of lines `first` to `last` may have changed (decision 8): the edited lines
+/// that are items, and above and below the edit, at each column, the nearest item whose list the
+/// lines between do not end, within `limit` lines each way. Sorted, each line once.
+[[nodiscard]] std::vector<std::size_t> orderedListsAround(const LineAt& lineAt, std::size_t first, std::size_t last,
+                                                          std::size_t limit);
 
 }  // namespace hitokoto::core

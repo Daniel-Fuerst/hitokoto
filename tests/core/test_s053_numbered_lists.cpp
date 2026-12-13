@@ -113,6 +113,8 @@ TEST(S053_NumberedLists, ParseOrderedLine) {
     EXPECT_FALSE(parseOrderedLine(u"- 1. x").has_value());
 }
 
+// Since S055, Tab and Shift+Tab move an item by the content column (listIndentTarget); the
+// indentation helpers by the marker width are gone (audit of S050-S055).
 TEST(S053_NumberedLists, PrefixAndIndentation) {
     const std::u16string line = u"  9)  x";
     const auto info = parseOrderedLine(line);
@@ -122,12 +124,6 @@ TEST(S053_NumberedLists, PrefixAndIndentation) {
     }
     EXPECT_EQ(nextOrderedPrefix(line, *info), u"  10)  ");
     EXPECT_EQ(nextOrderedPrefix(u"1.", *bare), u"2. ");
-    EXPECT_EQ(orderedMarkerWidth(*info), 3U);
-    EXPECT_EQ(indentOrderedLine(u"2. b"), u"   2. b");
-    EXPECT_EQ(outdentOrderedLine(u"   2. b"), u"2. b");
-    EXPECT_EQ(outdentOrderedLine(u"     10. b"), u" 10. b");
-    EXPECT_EQ(outdentOrderedLine(u"\t2. b"), u"2. b");
-    EXPECT_EQ(outdentOrderedLine(u"2. b"), u"2. b");
 }
 
 TEST(S053_NumberedLists, RenumberKeepsTheStartAndClosesGaps) {
@@ -185,6 +181,65 @@ TEST(S053_NumberedLists, RemovedMarkerRenumbersAcrossTheBlankLine) {
               (std::vector<std::u16string>{u"1. a", u"", u"2. b"}));
 }
 
+// Decision 8: the numbers of a list end in one column. Each item knows its own digits and the digits
+// of the widest number of its list (decision 4's list: same column and delimiter, blank and further
+// indented lines between); the UI pads the narrower ones.
+TEST(S053_NumberedLists, NumberColumnIsTheWidestNumberOfTheList) {
+    struct Want {
+        std::uint8_t digits;
+        std::uint8_t column;
+    };
+    const auto check = [](const std::vector<std::u16string>& lines, const std::vector<Want>& want) {
+        const auto r = showAll(lines);
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            EXPECT_EQ(r[i].numberDigits, want[i].digits) << joined(lines) << i;
+            EXPECT_EQ(r[i].numberColumn, want[i].column) << joined(lines) << i;
+        }
+    };
+    check({u"9. a", u"10. b"}, {{1, 2}, {2, 2}});
+    check({u"98. a", u"", u"99. b", u"   more", u"100. c"}, {{2, 3}, {0, 0}, {2, 3}, {0, 0}, {3, 3}});
+    // Per nesting level: the nested list has its own column. (Without the blank line `9. x` would
+    // continue the text `a`: only a list numbered 1 interrupts a paragraph, CommonMark 5.2.)
+    check({u"1. a", u"", u"   9. x", u"   10. y", u"2. b"}, {{1, 1}, {0, 0}, {1, 2}, {2, 2}, {1, 1}});
+    // A change of delimiter, or a less indented line, starts another list.
+    check({u"9. a", u"10) b"}, {{1, 1}, {2, 2}});
+    check({u"9. a", u"text", u"10. b"}, {{1, 1}, {0, 0}, {2, 2}});
+    // Revealed, the number keeps its column.
+    EXPECT_EQ(
+        registry().renderDocument(std::vector<std::u16string>{u"9. a", u"10. b"}, LineRange{0, 0})[0].numberColumn, 2U);
+    // Not an item: nothing to align.
+    check({u"- a", u"1.x"}, {{0, 0}, {0, 0}});
+}
+
+TEST(S053_NumberedLists, OrderedListExtentFindsItemsAndWidestNumber) {
+    const std::vector<std::u16string> lines = {u"8. a", u"", u"   - x", u"9. b", u"10. c", u"text", u"11. d"};
+    const auto extent = orderedListExtent(over(lines), 3);
+    if (!extent) {
+        FAIL() << "line 3 is an item";
+    }
+    EXPECT_EQ(extent->items, (std::vector<std::size_t>{0, 3, 4}));
+    EXPECT_EQ(extent->digits, 2U);
+    EXPECT_EQ(extent->column, 0U);
+    EXPECT_EQ(extent->delimiter, u'.');
+    EXPECT_FALSE(orderedListExtent(over(lines), 1).has_value()) << "a blank line is no item";
+    EXPECT_EQ(orderedListExtent(over(lines), 6)->items, (std::vector<std::size_t>{6}));
+}
+
+// The lists an edit of lines `first` to `last` may have changed: the edited lines that are items, and
+// the nearest item above and below at each column whose list the lines between do not end, within
+// `limit` lines each way (the UI checks the number columns of their lists again).
+TEST(S053_NumberedLists, ListsAroundAnEdit) {
+    using Items = std::vector<std::size_t>;
+    const std::vector<std::u16string> lines = {u"1. a", u"   1. x", u"", u"   2. y", u"2. b", u"text", u"3. c"};
+    EXPECT_EQ(orderedListsAround(over(lines), 2, 2, 100), (Items{0, 1, 3, 4})) << "nested and outer, above and below";
+    EXPECT_EQ(orderedListsAround(over(lines), 5, 5, 100), (Items{4, 6}))
+        << "the list the text ended and the one after it";
+    EXPECT_EQ(orderedListsAround(over(lines), 0, 0, 100), (Items{0, 1, 4}));
+    const std::vector<std::u16string> plain = {u"text", u"more", u"", u"para"};
+    EXPECT_TRUE(orderedListsAround(over(plain), 1, 1, 100).empty());
+    EXPECT_TRUE(orderedListsAround(over(lines), 5, 5, 0).empty()) << "nothing within no lines";
+}
+
 TEST(S053_NumberedLists, ThemeTokensFallbackAndResolve) {
     for (const ColorScheme scheme : {ColorScheme::Light, ColorScheme::Dark}) {
         const Theme& base = builtinTheme(scheme);
@@ -193,13 +248,15 @@ TEST(S053_NumberedLists, ThemeTokensFallbackAndResolve) {
         EXPECT_EQ(defaults.marker, base.marker);
         EXPECT_EQ(defaults.weight, 400);
         EXPECT_EQ(defaults.fontFamily, base.editorFontFamily);
+        EXPECT_TRUE(defaults.rightAlign);
     }
     const auto parsed = parseTheme(
         "[ordered-list]\n"
         "text = \"#112233\"\n"
         "marker = \"#445566\"\n"
         "weight = 700\n"
-        "font-family = \"Mono Test\"\n",
+        "font-family = \"Mono Test\"\n"
+        "right-align = 0\n",
         builtinTheme(ColorScheme::Light));
     if (!parsed.theme) {
         FAIL() << (parsed.diagnostics.empty() ? "" : parsed.diagnostics.front().toString());
@@ -210,4 +267,5 @@ TEST(S053_NumberedLists, ThemeTokensFallbackAndResolve) {
     EXPECT_EQ(custom.marker.toHex(), "#445566");
     EXPECT_EQ(custom.weight, 700);
     EXPECT_EQ(custom.fontFamily, "Mono Test");
+    EXPECT_FALSE(custom.rightAlign);
 }
