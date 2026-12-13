@@ -2,7 +2,11 @@
 // S055: lines that belong to a list item stand under its text, revealed or not; nested items stand
 // under their parent's content column; the list indent comes from the theme; Tab and Shift+Tab
 // move an item by the content column.
+#include "find_bar.hpp"
+#include "find_controller.hpp"
 #include "ui_test_support.hpp"
+
+#include <QLineEdit>
 
 #include <QAccessible>
 #include <QAccessibleTextInterface>
@@ -341,6 +345,80 @@ private slots:
                      qPrintable(QStringLiteral("%1 vs %2").arg(lineX(e, 3, last)).arg(xAt(e, 2, 4))));
         }
         QVERIFY(test::differenceFromTheReference(e).isEmpty());
+    }
+
+    // Scenario "Continuation lines past the content column", and "Wrapped parts hang at the item's
+    // text" while concealed (audit of S050-S055: not measured before).
+    void continuationPastTheContentColumnAndConcealedWrappedParts() {
+        QByteArray words;
+        for (int i = 0; i < 60; ++i)
+            words += "word ";
+        test::Fixture f;
+        openWithCaret(f, "- a\n     " + words + "\n\nend\n", 1);
+        auto* e = f.editor();
+        // Revealed: the two columns up to the content column are as wide as `- `, the three spaces
+        // after them are shown, and the wrapped parts hang at `a`.
+        QVERIFY(std::abs(xAt(e, 1, 2) - xAt(e, 0, 2)) <= kPixel);
+        QVERIFY(xAt(e, 1, 5) > xAt(e, 1, 2) + 3);
+        QVERIFY(blockAt(e, 1).layout()->lineCount() > 1);
+        QVERIFY(std::abs(lineX(e, 1, 1) - xAt(e, 0, 2)) <= kPixel);
+        // Concealed: the line flows with `a`, and its wrapped parts hang at `a` too.
+        f.placeCaret(3);
+        f.settle();
+        const int last = blockAt(e, 1).layout()->lineCount() - 1;
+        QVERIFY(last >= 1);
+        QVERIFY(std::abs(lineX(e, 1, last) - xAt(e, 0, 2)) <= kPixel);
+        QVERIFY(test::differenceFromTheReference(e).isEmpty());
+    }
+
+    // Scenario "Ordered and task items as parents and children": a child's box under its parent's.
+    void childBoxStandsUnderTheParentsBox() {
+        test::Fixture f;
+        openWithCaret(f, "- [ ] a\n  - [x] b\n\nend\n", 3);
+        auto* e = f.editor();
+        QVERIFY(!e->checkboxRect(0).isEmpty() && !e->checkboxRect(1).isEmpty());
+        QVERIFY(std::abs(e->checkboxRect(1).left() - e->checkboxRect(0).left()) <= kPixel);
+        f.placeCaret(1, 8);
+        f.settle();
+        QVERIFY(std::abs(e->checkboxRect(1).left() - e->checkboxRect(0).left()) <= kPixel);
+    }
+
+    // Scenario "Enter", the parts not measured before: a second Enter removes the marker, and Enter
+    // at the end of a child with text continues it at its indentation.
+    void enterTwiceAndEnterAfterAChild() {
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("e.md"), "1. a\n   - \n")));
+            f.placeCaret(1, 5);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            f.settle();
+            QCOMPARE(f.editor()->toPlainText(), QStringLiteral("1. a\n\n"));
+        }
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("e.md"), "1. a\n   - b\n")));
+            f.placeCaret(1, 6);
+            test::keyClick(f.editor(), Qt::Key_Return);
+            f.settle();
+            QCOMPARE(f.editor()->toPlainText(), QStringLiteral("1. a\n   - b\n   - \n"));
+        }
+    }
+
+    // Scenario "Concealment quality": find in file matches the source of a line whose leading
+    // spaces are widened.
+    void findMatchesTheSourceOfAWidenedLine() {
+        test::Fixture f;
+        openWithCaret(f, "- a\n  bold word\n\nend\n", 1);
+        const QKeyCombination find = QKeySequence(QKeySequence::Find)[0];
+        test::keyClick(f.editor(), find.key(), find.keyboardModifiers());
+        test::typeText(f.window->findBar()->searchField(), QStringLiteral("bold word"));
+        QVERIFY(QTest::qWaitFor([&] { return f.window->findController()->isComplete(); }, 10000 * test::kTimeScale));
+        const auto match = f.window->findController()->currentMatch();
+        QVERIFY(match.has_value());
+        QCOMPARE(match->start.line, std::size_t{1});
+        QCOMPARE(match->start.column, std::size_t{2});
+        QCOMPARE(match->end.column, std::size_t{11});
     }
 
     // Scenario "The whole-document reference", over edits in nested lists.

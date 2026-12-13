@@ -77,7 +77,9 @@ TEST(S050_EmptyBulletAfterText, BareMarkerKeepsCommonMark) {
     EXPECT_EQ(nested[0].headingLevel, 2);
     const auto star = showAll({u"Foo", u"*", u"---"});
     EXPECT_EQ(star[0].headingLevel, 2) << "`*` continues the paragraph";
+    EXPECT_EQ(star[1].headingLevel, 2) << "a two-line heading";
     EXPECT_EQ(star[1].decorations.size(), 0U);
+    EXPECT_EQ(star[2].setextUnderline, 2);
     // Two or more dashes with a trailing blank are an underline as before.
     EXPECT_EQ(showAll({u"Foo", u"-- "})[0].headingLevel, 2);
     EXPECT_EQ(showAll({u"Foo", u"=  "})[0].headingLevel, 1);

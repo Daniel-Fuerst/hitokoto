@@ -146,6 +146,29 @@ and the walk over block states must stay cheap (S021).
 - `listIndentTarget()` (core) gives the column Tab and Shift+Tab move an item to: the previous
   sibling's content column, or the parent's marker column.
 
+## Implementation (S053 decision 8, S055 decisions 9 and 10, S056; 2026-12-13)
+
+- **The number column of an ordered list** comes from below as well as from above: `9.` needs to
+  know that `10.` follows. Like the setext level it reaches the core as a context field,
+  `LineContext::numberDigits` (the digits of the widest number of the line's list), and the core
+  decides how the line looks (`LineRender::numberDigits`, `numberColumn`). The registry asks the
+  element that matched the line (`LineElement::widestNumberInList`, `ElementRegistry::numberColumn`),
+  so the reference stays generic; the ordered element walks S053's list (`orderedListExtent`).
+- **The UI** keeps the lists it walked (first and last item, column, delimiter, widest number,
+  items; at most 16), so styling a list walks it once. An edit that cannot change a list (in one
+  line, after its first word and a blank: typing in an item's text) keeps them; any other edit
+  forgets them and, once the edited lines are styled, checks the lists around the edit
+  (`orderedListsAround`: the edited items and, above and below, the nearest item at each column
+  whose list the lines between do not end, at most 2,048 lines away) and restyles their items whose
+  column changed. The pad before a number is a line offset in `BlockLayout`, counted in the offsets
+  the lines inside the item align to.
+- **Items restyle the lines inside them when their offsets change** (S055 decision 10): an item
+  remembers the offsets lines aligned to and restyles those lines, within 512 lines, when a restyle
+  of the item changes them. A child follows a parent whose prefix changed width without a change of
+  the block state.
+- **Wrap indents** (S055 decision 9, S056) are moved past markers concealed at the start of the text
+  by the registry, for every element; continuing lines wrap where their paragraph's first line does.
+
 ## Alternatives considered
 
 - **`LineContext::previousLine`**: the line above as text. Rejected: an edit above would not

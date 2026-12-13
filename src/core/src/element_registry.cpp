@@ -837,10 +837,21 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
             shown[i] = true;
         }
     }
+    const LineAt lineAt = [&lines](std::size_t i) -> std::optional<std::u16string> {
+        return i < lines.size() ? std::optional<std::u16string>{lines[i]} : std::nullopt;
+    };
     std::vector<LineRender> out;
     out.reserve(count);
+    std::vector<std::uint8_t> numberDigits(count, 0);
     for (std::size_t i = 0; i < count; ++i) {
-        out.push_back(render(lines[i], {shown[i], before[i], nextOf(i), levels[i], paraShown[i], nextNextOf(i)}));
+        LineContext context{shown[i], before[i], nextOf(i), levels[i], paraShown[i], nextNextOf(i)};
+        out.push_back(render(lines[i], context));
+        if (out.back().numberDigits != 0) {
+            // S053, decision 8: a numbered item is shown in the column of its list's widest number.
+            numberDigits[i] = numberColumn(lineAt, i, before[i], nextOf(i));
+            context.numberDigits = numberDigits[i];
+            out.back() = render(lines[i], context);
+        }
     }
     // S021: a range in a code block reveals the opening fence of the block that holds its first
     // line and the closing fence of the block that holds its last line; S047: the `$$` lines of a
@@ -870,7 +881,9 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
             }
         }
         if (!shown[fence]) {
-            out[fence] = render(lines[fence], {true, before[fence], nextOf(fence), levels[fence]});
+            LineContext context{true, before[fence], nextOf(fence), levels[fence]};
+            context.numberDigits = numberDigits[fence];
+            out[fence] = render(lines[fence], context);
         }
     };
     if (!revealed.empty()) {
@@ -878,6 +891,16 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
         revealFence(revealed.last, false);
     }
     return out;
+}
+
+std::uint8_t ElementRegistry::numberColumn(const LineAt& lines, std::size_t index, BlockState state,
+                                           std::u16string_view nextLine) const {
+    const auto line = lines(index);
+    if (!line) {
+        return 0;
+    }
+    const Classified c = classify(*line, state, nextLine);
+    return c.element != nullptr ? c.element->widestNumberInList(lines, index) : 0;
 }
 
 ElementRegistry ElementRegistry::withBuiltins() {

@@ -90,6 +90,59 @@ private slots:
         QCOMPARE(lineText(f.editor(), 1), QStringLiteral("- [x] tea"));
     }
 
+    // Decision 3: the pointer is a pointing hand over the box (audit of S050-S055: not tested).
+    void pointerIsAHandOverTheBox() {
+        test::Fixture f;
+        QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "- [ ] milk\nx\n")));
+        f.placeCaret(1);
+        f.settle();
+        QTest::mouseMove(f.editor()->viewport(), centreOf(f.editor()->checkboxRect(0)));
+        QCOMPARE(f.editor()->viewport()->cursor().shape(), Qt::PointingHandCursor);
+        QTest::mouseMove(f.editor()->viewport(), centreOf(f.editor()->checkboxRect(0)) + QPoint(80, 0));
+        QCOMPARE(f.editor()->viewport()->cursor().shape(), Qt::IBeamCursor);
+    }
+
+    // Decision 4, the keys not tested before: Ctrl+Left and Ctrl+Backspace at the start of the text,
+    // Up and Down into the line, and a selection from the line start deleted with the box.
+    void wordKeysUpDownAndSelectionsTreatTheBoxAsOnePiece() {
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "a b\n- [ ] milk\n")));
+            f.placeCaret(1, 6);
+            f.settle();
+            test::keyClick(f.editor(), Qt::Key_Left, Qt::ControlModifier);
+            QCOMPARE(f.editor()->textCursor().blockNumber(), 0);
+            QCOMPARE(f.editor()->textCursor().positionInBlock(), 3);
+        }
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "- [x] milk\n")));
+            f.placeCaret(0, 6);
+            f.settle();
+            test::keyClick(f.editor(), Qt::Key_Backspace, Qt::ControlModifier);
+            QCOMPARE(lineText(f.editor(), 0), QStringLiteral("- milk"));
+        }
+        for (const auto& [text, line, key] :
+             {std::tuple{"- [ ] milk\nab\n", 1, Qt::Key_Up}, std::tuple{"ab\n- [ ] milk\n", 0, Qt::Key_Down}}) {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), text)));
+            f.placeCaret(line, 1);
+            f.settle();
+            test::keyClick(f.editor(), key);
+            QVERIFY(f.editor()->textCursor().positionInBlock() >= 6);  // never inside the prefix
+        }
+        {
+            test::Fixture f;
+            QVERIFY(f.open(f.writeFile(QStringLiteral("t.md"), "- [ ] milk\n")));
+            f.placeCaret(0, 6);
+            f.settle();
+            test::keyClick(f.editor(), Qt::Key_Left, Qt::ShiftModifier);
+            QCOMPARE(f.editor()->textCursor().selectionStart(), 0);
+            test::keyClick(f.editor(), Qt::Key_Delete);
+            QCOMPARE(lineText(f.editor(), 0), QStringLiteral("milk"));
+        }
+    }
+
     // Scenario "keys never toggle".
     void keysNeverToggle() {
         test::Fixture f;

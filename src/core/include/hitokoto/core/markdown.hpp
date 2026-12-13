@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -237,12 +238,16 @@ struct LineRender {
     bool alignToText = false;        ///< paragraph text: up to that item's text (`wrapIndent`), not its content column
     std::uint8_t hangDepth = 0;      ///< 1 + depth of the item whose text window-wrapped lines hang at (a lazy line)
     bool listLine = false;           ///< the line is part of a list: it starts at the list indent (S003)
+    // S053, decision 8: the numbers of an ordered list end in one column. The UI pads a number
+    // narrower than the column so that it ends where the widest one does.
+    std::uint8_t numberDigits = 0;  ///< ordered item: digits of its own number; 0 = no ordered item
+    std::uint8_t numberColumn = 0;  ///< ordered item: digits of the widest number of its list
     [[nodiscard]] bool empty() const noexcept {
         return headingLevel == 0 && !codeBlock && !fenceLine && !table && !thematicBreak && setextUnderline == 0 &&
                !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && runs.empty() &&
                inlineStyles.empty() && hidden.empty() && decorations.empty() && links.empty() && math.empty() &&
                opaqueSpans.empty() && inlineContexts.empty() && wrapIndent == 0 && doneText.length == 0 &&
-               itemDepth == 0 && alignDepth == 0 && hangDepth == 0 && !listLine;
+               itemDepth == 0 && alignDepth == 0 && hangDepth == 0 && !listLine && numberDigits == 0;
     }
     friend bool operator==(const LineRender&, const LineRender&) = default;
 };
@@ -263,6 +268,9 @@ struct LineContext {
     /// S033: line after `nextLine` in the document (so `render` can tell whether `nextLine` opens a
     /// pipe table or continues this paragraph).
     std::u16string_view nextNextLine{};
+    /// S053, decision 8: digits of the widest number of the ordered list this line is an item of,
+    /// found by the caller (`ElementRegistry::numberColumn`); 0 = not known, the item's own.
+    std::uint8_t numberDigits = 0;
 
     LineContext(bool showSource = false, BlockState state = {}, std::u16string_view next = {}, std::uint8_t setext = 0,
                 bool showParagraph = false, std::u16string_view nextNext = {})
@@ -294,6 +302,10 @@ struct ParagraphRole {
     Kind kind = Kind::Ends;
     std::uint32_t column = 0;  ///< Opens: the content column; the text starts at `LineMatch::marker.end()`
 };
+
+/// Line `i` of a document, or nullopt past its end. Lets a walk over a document read its lines
+/// without copying it (S053: renumbering, the number column).
+using LineAt = std::function<std::optional<std::u16string>(std::size_t)>;
 
 /// A block-level element that is decided by one line (heading, list item, ...).
 /// Adding an element = implementing this interface and registering it; nothing else changes.
@@ -328,6 +340,13 @@ public:
         (void)match;
         (void)lazy;
         return true;
+    }
+    /// For an element whose items carry numbers (S053, decision 8): the digits of the widest
+    /// number of the list that holds the matched line `index` of `lines`. Default: 0, no numbers.
+    [[nodiscard]] virtual std::uint8_t widestNumberInList(const LineAt& lines, std::size_t index) const {
+        (void)lines;
+        (void)index;
+        return 0;
     }
 };
 
@@ -489,6 +508,11 @@ public:
     /// the same `LineRender` for every line; only `LineRender::blockState` is internal.
     [[nodiscard]] std::vector<LineRender> renderDocument(std::span<const std::u16string> lines,
                                                          LineRange revealed = {}) const;
+    /// S053, decision 8: the digits of the widest number of the list that holds line `index` of
+    /// `lines`, entered with `state`; 0 if the line is no numbered item. The UI passes it to
+    /// `render` as `LineContext::numberDigits`; `renderDocument` does the same.
+    [[nodiscard]] std::uint8_t numberColumn(const LineAt& lines, std::size_t index, BlockState state,
+                                            std::u16string_view nextLine = {}) const;
     /// `BlockState::element` of the multi-line element with this id, or 0 if none is registered.
     [[nodiscard]] std::uint8_t blockElement(std::string_view id) const noexcept;
 

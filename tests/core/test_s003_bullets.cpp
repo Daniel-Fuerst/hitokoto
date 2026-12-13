@@ -97,17 +97,6 @@ TEST(S003_Bullets, ParseBulletLineIdentifiesPrefixAndEmptyState) {
     EXPECT_FALSE(parseBulletLine(u"---").has_value());
 }
 
-TEST(S003_Bullets, IndentAndOutdentBulletLine) {
-    EXPECT_EQ(indentBulletLine(u"- milk"), u"  - milk");
-    EXPECT_EQ(indentBulletLine(u"  * milk"), u"    * milk");
-
-    EXPECT_EQ(outdentBulletLine(u"    * milk"), u"  * milk");
-    EXPECT_EQ(outdentBulletLine(u"  - milk"), u"- milk");
-    EXPECT_EQ(outdentBulletLine(u"- milk"), u"- milk");
-    EXPECT_EQ(outdentBulletLine(u"\t+ milk"), u"+ milk");
-    EXPECT_EQ(outdentBulletLine(u" + milk"), u"+ milk");
-}
-
 TEST(S003_Bullets, NonItemsArePlainText) {
     for (std::u16string_view line : {u"-x", u"--", u"a - b", u"+1"}) {
         EXPECT_TRUE(show(line).empty()) << narrow(line);

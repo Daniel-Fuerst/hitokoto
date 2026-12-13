@@ -55,6 +55,25 @@ on the CI runner decides. Sections that only compare a change with main on the s
 
 ## Measurements
 
+### 2026-12-13, development VM, S053 decision 8: the number column (release build, offscreen, Qt 6.12.1)
+
+`s053_*`: a 1 MB document of one ordered list (about 12,000 items numbered from 9,001, so the
+numbers pass from four to five digits, each hard-wrapped over two lines, a nested list of `9.` and
+`10.` in every tenth item); 200 keys in the middle, as for `typing_*`. The keys at a line start and
+Enter change the list (the typed `##` ends it), so the lists around the edit are walked again; the
+other keys type in an item's text and walk no list. One run, with all other budgets met:
+
+| Measurement | Value | Budget |
+|---|---|---|
+| Key in a long ordered list, median / p95 / max (`s053_ordered_typing_*`) | 0.98 / 12.0 / 12.7 ms | 50 ms max (hard) |
+| Open, first screen (`s053_open_1mb_first_chunk_ms`) | 24 ms | – |
+| Open, whole document styled (`s053_open_1mb_styled_ms`) | 1.8 s | reported only |
+| Key in nested lists, max (`s055_list_typing_max_ms`, unchanged) | 2.7 ms | 50 ms max (hard) |
+
+A key that changes the list costs about two walks over the half of the 12,000 items on each side
+of the edit (each walk reads every line of its list once). Lists of a few hundred items cost well
+under a millisecond.
+
 ### 2026-12-12, development VM, S055: nested lists (release build, offscreen, Qt 6.12.1)
 
 `s055_*`: a 1 MB document of nested lists (bullets, ordered and task items down to depth six,

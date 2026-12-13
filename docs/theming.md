@@ -178,6 +178,7 @@ follows the general tokens above.
 | `ordered-list.marker` | color | Number and delimiter when revealed | `colors.marker` |
 | `ordered-list.weight` | number | Font weight of the number, 100 to 900 | 400 |
 | `ordered-list.font-family` | string | Font family of the number; "" = editor font | `fonts.editor-family` |
+| `ordered-list.right-align` | number | 1 = the numbers of a list end in one column (right-aligned), 0 = each starts at the left | 1 |
 | `properties.background` | color | Background of the block | `colors.background` |
 | `properties.text` | color | Values | `colors.text` |
 | `properties.key-text` | color | Keys | `colors.text-muted` |
@@ -299,8 +300,11 @@ tokens (`headings.*`) like ATX headings, and a revealed underline uses `colors.m
 
 The number of an ordered list item (`1.`, `7)`, S053) is shown as written, never renumbered on
 screen: in `ordered-list.text`, `ordered-list.weight` and `ordered-list.font-family` while the caret
-is elsewhere, in `ordered-list.marker` while the line is revealed. The item's text and its wrapped
-lines take the body text tokens; the lines a window wraps start under the item's text.
+is elsewhere, in `ordered-list.marker` while the line is revealed. Unless `ordered-list.right-align`
+is 0, the numbers of a list end in one column, that of its widest number (`9.` stands under the `0.`
+of `10.`), so that the texts of its items start in one column too; the revealed line keeps that
+place. The item's text and its wrapped lines take the body text tokens; the lines a window wraps
+start under the item's text.
 
 Front matter shown as properties (S024) is a compact table-like block embedded in place of the YAML
 lines: a title, then one row per property with a type icon, key and value. The key column takes

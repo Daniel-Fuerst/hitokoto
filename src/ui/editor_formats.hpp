@@ -43,6 +43,7 @@ public:
     /// Resolved task tokens (S052) and the side of a task item's box in pixels: task.scale times
     /// the ascent of the editor font.
     [[nodiscard]] const core::TaskStyle& task() const noexcept { return task_; }
+    [[nodiscard]] const core::OrderedListStyle& orderedList() const noexcept { return orderedList_; }
     [[nodiscard]] qreal checkboxSide() const noexcept { return checkboxSide_; }
     [[nodiscard]] QFont propertiesFont() const;
     [[nodiscard]] QFont propertiesBadgeFont() const;

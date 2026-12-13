@@ -35,10 +35,14 @@ public:
     /// audit: a child did not follow a prefix that changed its width but not the block state).
     std::optional<double> contentOffset;
     std::optional<double> textOffset;
+    // S053, decision 8: an ordered item's number column, as the styler last rendered it, and how
+    // far its number moves right so that it ends in that column.
+    std::uint8_t numberColumn = 0;
+    double numberPad = 0;
 
     [[nodiscard]] bool empty() const noexcept {
         return !ending && !holdsState && reservedHeight <= 0 && spaceAbove <= 0 && spaceBelow <= 0 && wrapIndent <= 0 &&
-               itemDepth == 0 && !listLine && hangOffset < 0;
+               itemDepth == 0 && !listLine && hangOffset < 0 && numberPad <= 0;
     }
 };
 
