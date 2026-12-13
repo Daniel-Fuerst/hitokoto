@@ -41,6 +41,9 @@ QString layoutErrors(ui::EditorWidget* editor) {
             }
             if (layout->reservedHeight(b) > 0) {
                 expected = layout->reservedHeight(b);
+            } else if (layout->isGap(b)) {
+                // S056: a gap's line is laid out, but the block is only as high as the gap.
+                expected = layout->spaceAbove(b) + layout->gapHeight() + layout->spaceBelow(b);
             }
         }
         if (std::abs(rect.top() - y) > 0.01 || std::abs(rect.height() - expected) > 0.01) {

@@ -656,6 +656,15 @@ LineRender ElementRegistry::render(std::u16string_view line, const LineContext& 
         case Kind::Element:
         case Kind::Other:
         case Kind::Text: {
+            // S056: the first blank line after a block is a gap while the caret is not on it alone.
+            if (c.kind == Kind::Other && c.element == nullptr && context.afterBlock &&
+                !(context.revealed && context.revealedAlone) && blocks::firstNonBlank(line) == line.size()) {
+                out.gap = true;
+                if (!line.empty()) {
+                    out.hidden.push_back({{0, static_cast<std::uint32_t>(line.size())}, HideMode::Collapse});
+                }
+                break;
+            }
             if (c.element != nullptr) {
                 c.element->render(line, c.match, context, out);
             }
@@ -843,8 +852,12 @@ std::vector<LineRender> ElementRegistry::renderDocument(std::span<const std::u16
     std::vector<LineRender> out;
     out.reserve(count);
     std::vector<std::uint8_t> numberDigits(count, 0);
+    const bool revealedOne = !revealed.empty() && revealed.first == revealed.last;
     for (std::size_t i = 0; i < count; ++i) {
         LineContext context{shown[i], before[i], nextOf(i), levels[i], paraShown[i], nextNextOf(i)};
+        // S056: a blank line after a block is a gap; only the caret alone on it opens it.
+        context.afterBlock = i > 0 && blocks::firstNonBlank(lines[i - 1]) != lines[i - 1].size();
+        context.revealedAlone = revealedOne && revealed.first == static_cast<std::int64_t>(i);
         out.push_back(render(lines[i], context));
         if (out.back().numberDigits != 0) {
             // S053, decision 8: a numbered item is shown in the column of its list's widest number.

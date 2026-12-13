@@ -174,6 +174,7 @@ follows the general tokens above.
 | `thematic-break.border-width` | number (px) | Thickness of the line, 0 to 8; drawn as max(1, round(width x device pixel ratio)) device pixels | 1 |
 | `thematic-break.margin` | number (px) | Space above and below the line, 0 to 64; part of the line's geometry, the same when revealed | 0 |
 | `thematic-break.marker` | color | Characters of the break when revealed | `colors.marker` |
+| `paragraph.spacing` | number (px) | Height of the blank line after a block while the caret is not on it (S056), 0 to 64; any further blank lines show as empty lines | half the line height of the editor font |
 | `ordered-list.text` | color | Number and delimiter of an ordered list item | `colors.bullet` |
 | `ordered-list.marker` | color | Number and delimiter when revealed | `colors.marker` |
 | `ordered-list.weight` | number | Font weight of the number, 100 to 900 | 400 |
@@ -417,5 +418,8 @@ The panel spans the fence lines too; while the caret is outside the block they a
 keep their height, and the opening fence shows the language, the first word of its info string,
 at the right (S021). The margin above and below the panel belongs to the first and last line, so
 the text below moves by it, as margins do in CSS.
+The first blank line after a block is a gap of `paragraph.spacing` while the caret is not on it
+alone; further blank lines show as empty lines, and a selection paints a gap without opening it
+(S056). Margins of code blocks, display formulas, front matter and thematic breaks add to the gap.
 Inline code padding is reserved after the concealed backticks, so the following text moves by
 it; on a revealed line the box covers the backticks instead.

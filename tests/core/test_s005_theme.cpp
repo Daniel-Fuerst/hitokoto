@@ -281,6 +281,9 @@ std::string shown(double v) {
     out << v;
     return out.str();
 }
+std::string shown(const std::optional<double>& v) {
+    return v ? shown(*v) : "(none)";
+}
 std::string shown(int v) {
     return std::to_string(v);
 }
@@ -374,6 +377,7 @@ const std::map<std::string, Resolved>& resolvedTokens() {
         ELEMENT_TOKEN("thematic-break.border-width", thematicBreakStyle, borderWidth),
         ELEMENT_TOKEN("thematic-break.margin", thematicBreakStyle, margin),
         ELEMENT_TOKEN("thematic-break.marker", thematicBreakStyle, marker),
+        ELEMENT_TOKEN("paragraph.spacing", paragraphStyle, spacing),
         ELEMENT_TOKEN("ordered-list.text", orderedListStyle, text),
         ELEMENT_TOKEN("ordered-list.marker", orderedListStyle, marker),
         ELEMENT_TOKEN("ordered-list.weight", orderedListStyle, weight),
@@ -557,6 +561,10 @@ TEST(S005_Theme, UnsetElementTokensShowTheirDocumentedFallback) {
             EXPECT_EQ(element->second(light), base->second(light) + hex);
             EXPECT_EQ(element->second(dark), base->second(dark) + hex);
         } else if (fallback == "text colour of the surrounding element") {
+            EXPECT_EQ(element->second(light), "(none)");
+            EXPECT_EQ(element->second(dark), "(none)");
+        } else if (fallback == "half the line height of the editor font") {
+            // S056: font metrics are the UI's; the core leaves the value unset.
             EXPECT_EQ(element->second(light), "(none)");
             EXPECT_EQ(element->second(dark), "(none)");
         } else if (fallback == "\"\"") {

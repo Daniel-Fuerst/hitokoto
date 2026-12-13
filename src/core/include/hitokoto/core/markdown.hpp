@@ -215,8 +215,11 @@ struct LineRender {
     bool mathDelimiter = false;        ///< opening or closing `$$` line of a display math block (S044)
     bool flowsToNext = false;          ///< soft line break: the next line continues this paragraph (S033)
     bool hardBreak = false;            ///< hard line break (2+ spaces or `\`) before the next paragraph line (S033)
-    BlockState blockState;             ///< state to pass when rendering the next line
-    std::vector<TableCell> cells;      ///< cells of a table header or body row
+    /// S056: the first blank line after a block, concealed: its spaces and tabs are hidden and the UI
+    /// lays it out with the height of `paragraph.spacing` instead of a line's.
+    bool gap = false;
+    BlockState blockState;         ///< state to pass when rendering the next line
+    std::vector<TableCell> cells;  ///< cells of a table header or body row
     std::vector<StyleRun> runs;
     std::vector<InlineStyleRun> inlineStyles;
     std::vector<HiddenRange> hidden;
@@ -244,7 +247,7 @@ struct LineRender {
     std::uint8_t numberColumn = 0;  ///< ordered item: digits of the widest number of its list
     [[nodiscard]] bool empty() const noexcept {
         return headingLevel == 0 && !codeBlock && !fenceLine && !table && !thematicBreak && setextUnderline == 0 &&
-               !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && runs.empty() &&
+               !frontMatter && !mathBlock && !mathDelimiter && !flowsToNext && !hardBreak && !gap && runs.empty() &&
                inlineStyles.empty() && hidden.empty() && decorations.empty() && links.empty() && math.empty() &&
                opaqueSpans.empty() && inlineContexts.empty() && wrapIndent == 0 && doneText.length == 0 &&
                itemDepth == 0 && alignDepth == 0 && hangDepth == 0 && !listLine && numberDigits == 0;
@@ -271,6 +274,12 @@ struct LineContext {
     /// S053, decision 8: digits of the widest number of the ordered list this line is an item of,
     /// found by the caller (`ElementRegistry::numberColumn`); 0 = not known, the item's own.
     std::uint8_t numberDigits = 0;
+    /// S056: the line above exists and is not blank (it belongs to a block), so a blank line here is
+    /// a gap.
+    bool afterBlock = false;
+    /// S056: the revealed lines are this line alone (the caret, or a selection within the line). Only
+    /// then is a gap opened; a selection over other lines leaves it closed (decision 3).
+    bool revealedAlone = false;
 
     LineContext(bool showSource = false, BlockState state = {}, std::u16string_view next = {}, std::uint8_t setext = 0,
                 bool showParagraph = false, std::u16string_view nextNext = {})

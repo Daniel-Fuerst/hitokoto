@@ -8,6 +8,7 @@
 #include <QAbstractTextDocumentLayout>
 #include <QTextBlock>
 
+#include <optional>
 #include <vector>
 
 class QTextDocument;
@@ -70,10 +71,16 @@ public:
     [[nodiscard]] qreal numberPad(const QTextBlock& block) const;
 
     /// S033: whether `block` flows into `block.next()` (soft break) or starts `block.next()` on a
-    /// new line of the same flowing paragraph (hard break).
-    void setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak);
+    /// new line of the same flowing paragraph (hard break). S056: or is a gap, the concealed blank
+    /// line after a block, as high as gapHeight() (it then neither flows nor breaks).
+    void setParagraphFlow(const QTextBlock& block, bool flowsToNext, bool hardBreak, bool gap = false);
     [[nodiscard]] bool flowsToNext(const QTextBlock& block) const;
     [[nodiscard]] bool hardBreak(const QTextBlock& block) const;
+    [[nodiscard]] bool isGap(const QTextBlock& block) const;
+    /// S056: the height of a gap from the theme (`paragraph.spacing`); unset = half the line height
+    /// of the document's default font.
+    void setGapSpacing(std::optional<qreal> spacing);
+    [[nodiscard]] qreal gapHeight() const;
     [[nodiscard]] bool sharesLineWithPrevious(const QTextBlock& block) const;
 
     /// The first block of the visual line at document y, or an invalid block below the last one.
@@ -149,6 +156,10 @@ private:
     /// Whether `block` is estimated to go on in the last line of the block before it (S033, review
     /// O2): as the styler set it once the block before is styled; before that, when both blocks have
     /// text, as most consecutive lines of Markdown are lines of one paragraph.
+    [[nodiscard]] bool estimatedGap(const QTextBlock& block) const;
+    /// S056: setParagraphFlow() for a line that only becomes a gap or stops being one; false if
+    /// the change is more than that.
+    bool changeGapOnly(const QTextBlock& block, int oldEnd, int newEnd);
     [[nodiscard]] bool estimatedToFlowOn(const QTextBlock& block) const;
     /// Lays out the lines of `block` (wrapping at the available width) and returns its height.
     qreal layoutBlock(const QTextBlock& block) const;
@@ -186,6 +197,8 @@ private:
     qreal listIndentChars_ = 2;   ///< the list indent in average character widths (S055)
     qreal textCharWidth_ = 0;     ///< per character of running text in the default font, for estimates
     qreal spaceWidth_ = 0;        ///< width of a space in the default font (S033)
+    /// `paragraph.spacing` (S056); unset = half a line of the default font.
+    std::optional<qreal> gapSpacing_;
     int cursorWidth_ = 1;
     int batch_ = 0;
     mutable bool batchChanged_ = false;

@@ -290,6 +290,7 @@ const Token kTokens[] = {
     {{"thematic-break", "border-width", "number (px)", "Thickness of the line, 0 to 8; drawn as max(1, round(width x device pixel ratio)) device pixels", "1"}, &applyOptNumber<&Theme::thematicBreak, &ThematicBreakTokens::borderWidth, 0, 80>},
     {{"thematic-break", "margin", "number (px)", "Space above and below the line, 0 to 64; part of the line's geometry, the same when revealed", "0"}, &applyOptNumber<&Theme::thematicBreak, &ThematicBreakTokens::margin, 0, 640>},
     {{"thematic-break", "marker", "color", "Characters of the break when revealed", "colors.marker"}, &applyOptColor<&Theme::thematicBreak, &ThematicBreakTokens::marker>},
+    {{"paragraph", "spacing", "number (px)", "Height of the blank line after a block while the caret is not on it (S056), 0 to 64; any further blank lines show as empty lines", "half the line height of the editor font"}, &applyOptNumber<&Theme::paragraph, &ParagraphTokens::spacing, 0, 640>},
     {{"ordered-list", "text", "color", "Number and delimiter of an ordered list item", "colors.bullet"}, &applyOptColor<&Theme::orderedList, &OrderedListTokens::text>},
     {{"ordered-list", "marker", "color", "Number and delimiter when revealed", "colors.marker"}, &applyOptColor<&Theme::orderedList, &OrderedListTokens::marker>},
     {{"ordered-list", "weight", "number", "Font weight of the number, 100 to 900", "400"}, &applyOptNumber<&Theme::orderedList, &OrderedListTokens::weight, 1000, 9000>},
@@ -901,6 +902,10 @@ ThematicBreakStyle thematicBreakStyle(const Theme& t) {
         .margin = b.margin.value_or(0),
         .marker = b.marker.value_or(t.marker),
     };
+}
+
+ParagraphStyle paragraphStyle(const Theme& t) {
+    return {.spacing = t.paragraph.spacing};
 }
 
 OrderedListStyle orderedListStyle(const Theme& t) {
