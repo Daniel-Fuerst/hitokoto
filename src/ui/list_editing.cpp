@@ -2,6 +2,7 @@
 #include "list_editing.hpp"
 
 #include "hitokoto/core/bullet.hpp"
+#include "hitokoto/core/list_indent.hpp"
 #include "hitokoto/core/ordered_list.hpp"
 #include "hitokoto/core/task.hpp"
 #include "qt_bridge.hpp"
@@ -13,6 +14,7 @@
 #include <limits>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace hitokoto::ui {
 
@@ -47,36 +49,29 @@ void applyNumberEdits(QTextDocument* document, const std::vector<core::NumberEdi
     }
 }
 
-/// Changes the start of `block` as indentBulletLine or outdentBulletLine (for an ordered item,
-/// indentOrderedLine or outdentOrderedLine) changes its line (all add or remove characters at the
-/// start only); returns how far the text after them moved.
-int reindent(const QTextBlock& block, bool outdent) {
+/// Moves the item on `block` to the column core::listIndentTarget gives for `entering` (S055),
+/// replacing its leading blanks only; returns how far the text after them moved (0: it stays).
+int reindent(const QTextBlock& block, bool outdent, const core::BlockState& entering) {
     const QString line = block.text();
-    const bool ordered = core::parseOrderedLine(view(line)).has_value();
-    if (!outdent) {
-        const QString indented =
-            toQString(ordered ? core::indentOrderedLine(view(line)) : core::indentBulletLine(view(line)));
-        const auto added = indented.size() - line.size();
-        QTextCursor lineStart(block);
-        lineStart.insertText(indented.left(added));
-        return static_cast<int>(added);
+    const auto target = core::listIndentTarget(entering, view(line), outdent);
+    if (!target.has_value()) {
+        return 0;
     }
-    const QString outdented =
-        toQString(ordered ? core::outdentOrderedLine(view(line)) : core::outdentBulletLine(view(line)));
-    const auto removed = line.size() - outdented.size();
-    if (removed > 0) {
-        QTextCursor remover(block);
-        remover.setPosition(block.position() + static_cast<int>(removed), QTextCursor::KeepAnchor);
-        remover.removeSelectedText();
+    qsizetype leading = 0;
+    while (leading < line.size() && (line[leading] == QLatin1Char(' ') || line[leading] == QLatin1Char('\t'))) {
+        ++leading;
     }
-    return -static_cast<int>(removed);
+    QTextCursor blanks(block);
+    blanks.setPosition(block.position() + static_cast<int>(leading), QTextCursor::KeepAnchor);
+    blanks.insertText(QString(static_cast<qsizetype>(*target), QLatin1Char(' ')));
+    return static_cast<int>(*target) - static_cast<int>(leading);
 }
 
 /// Reindents `block` and, if it is an ordered item that moved, renumbers the lists it left and
 /// joined (S053, decision 5).
-int reindentAndRenumber(const QTextBlock& block, bool outdent) {
+int reindentAndRenumber(const QTextBlock& block, bool outdent, const core::BlockState& entering) {
     const auto before = core::parseOrderedLine(view(block.text()));
-    const int moved = reindent(block, outdent);
+    const int moved = reindent(block, outdent, entering);
     if (before.has_value() && moved != 0) {
         QTextDocument* document = QTextCursor(block).document();
         applyNumberEdits(
@@ -89,7 +84,9 @@ int reindentAndRenumber(const QTextBlock& block, bool outdent) {
 
 }  // namespace
 
-ListEditing::ListEditing(std::function<bool(const QTextBlock&)> inCodeBlock) : inCodeBlock_(std::move(inCodeBlock)) {}
+ListEditing::ListEditing(std::function<bool(const QTextBlock&)> inCodeBlock,
+                         std::function<core::BlockState(const QTextBlock&)> stateBefore)
+    : inCodeBlock_(std::move(inCodeBlock)), stateBefore_(std::move(stateBefore)) {}
 
 bool ListEditing::isListLine(const QTextBlock& block) const {
     // The text is held here: a view of the temporary block.text() would outlive it.
@@ -121,12 +118,13 @@ ListEditing::Outcome ListEditing::enter(QTextCursor& cursor) const {
     const auto prefixLength = task.has_value() ? task->contentStart : info->prefixLength;
 
     if (isEmpty) {
+        // S055: a nested item moves to its parent's column, as Shift+Tab moves it.
+        const auto parent = core::listIndentTarget(stateBefore_(block), view(block.text()), true);
         cursor.beginEditBlock();
         cursor.movePosition(QTextCursor::StartOfBlock);
         cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        if (info->markerChar > 0) {
-            const QString outdented = toQString(core::outdentBulletLine(view(block.text())));
-            cursor.insertText(outdented);
+        if (parent.has_value()) {
+            cursor.insertText(toQString(core::withIndent(view(block.text()), *parent)));
         } else {
             cursor.removeSelectedText();
         }
@@ -163,12 +161,13 @@ ListEditing::Outcome ListEditing::enterOrdered(QTextCursor& cursor) const {
     const auto index = static_cast<std::size_t>(block.blockNumber());
 
     if (info->isEmpty) {
-        // Outdents a nested item by its marker width, or removes the marker of a top-level item
-        // (S003); then renumbers what that changed (S053, decision 4).
+        // Moves a nested item to its parent's column (S055), or removes the marker of a top-level
+        // item (S003); then renumbers what that changed (S053, decision 4).
+        const auto parent = core::listIndentTarget(stateBefore_(block), view(line), true);
         cursor.movePosition(QTextCursor::StartOfBlock);
         cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        const bool nested = info->digits.start > 0;
-        cursor.insertText(nested ? toQString(core::outdentOrderedLine(view(line))) : QString());
+        const bool nested = parent.has_value();
+        cursor.insertText(nested ? toQString(core::withIndent(view(line), *parent)) : QString());
         applyNumberEdits(document, core::renumberAfterReindent(
                                        linesOf(document), index, info->column, info->delimiter,
                                        nested ? core::ReindentKind::Outdented : core::ReindentKind::Removed));
@@ -204,10 +203,11 @@ ListEditing::Outcome ListEditing::tab(QTextCursor& cursor, bool outdent) const {
         if (!isListLine(startBlock)) {
             return Outcome::None;
         }
+        const core::BlockState entering = stateBefore_(startBlock);
         cursor.beginEditBlock();
         const auto before = core::parseOrderedLine(view(startBlock.text()));
         const int oldPos = cursor.position();
-        const int moved = reindent(startBlock, outdent);
+        const int moved = reindent(startBlock, outdent, entering);
         if (moved != 0) {
             cursor.setPosition(std::max(startBlock.position(), oldPos + moved));
         }
@@ -234,11 +234,18 @@ ListEditing::Outcome ListEditing::tab(QTextCursor& cursor, bool outdent) const {
         return Outcome::None;
     }
 
-    cursor.beginEditBlock();
+    // Every line moves by the states before any of them changed: each item of a selection keeps
+    // its place among the others (S055).
+    std::vector<std::pair<int, core::BlockState>> items;
     for (QTextBlock b = startBlock; b.isValid() && b.blockNumber() <= endBlock.blockNumber(); b = b.next()) {
         if (isListLine(b)) {
-            (void)reindentAndRenumber(b, outdent);
+            items.emplace_back(b.blockNumber(), stateBefore_(b));
         }
+    }
+    QTextDocument* doc = cursor.document();
+    cursor.beginEditBlock();
+    for (const auto& [number, entering] : items) {
+        (void)reindentAndRenumber(doc->findBlockByNumber(number), outdent, entering);
     }
     cursor.endEditBlock();
     return Outcome::Edited;

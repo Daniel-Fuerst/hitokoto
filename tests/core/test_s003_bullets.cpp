@@ -9,10 +9,12 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace hitokoto::core;
 
 namespace {
+using hitokoto::test::registry;
 using hitokoto::test::show;
 
 // A test-only element: proves that a new element is added without touching existing ones.
@@ -53,10 +55,16 @@ TEST(S003_Bullets, AllThreeMarkers) {
     }
 }
 
+// Changed by S055: the depth follows the content columns of the items above, not the indentation
+// divided by 2; an indented item without a parent is at the top level.
 TEST(S003_Bullets, IndentationIsNestingDepth) {
-    EXPECT_EQ(show(u"  - a").decorations.at(0), (Decoration{DecorationKind::Bullet, 2, 1}));
-    EXPECT_EQ(show(u"    * a").decorations.at(0), (Decoration{DecorationKind::Bullet, 4, 2}));
-    EXPECT_EQ(show(u"\t+ a").decorations.at(0), (Decoration{DecorationKind::Bullet, 1, 2}));
+    EXPECT_EQ(show(u"  - a").decorations.at(0), (Decoration{DecorationKind::Bullet, 2, 0}));
+    EXPECT_EQ(show(u"\t+ a").decorations.at(0), (Decoration{DecorationKind::Bullet, 1, 0}));
+    const std::vector<std::u16string> lines{u"- a", u"  - b", u"    * c", u"\t\t+ d"};
+    const auto r = registry().renderDocument(lines);
+    EXPECT_EQ(r[1].decorations.at(0), (Decoration{DecorationKind::Bullet, 2, 1}));
+    EXPECT_EQ(r[2].decorations.at(0), (Decoration{DecorationKind::Bullet, 4, 2}));
+    EXPECT_EQ(r[3].decorations.at(0), (Decoration{DecorationKind::Bullet, 2, 3}));
 }
 
 TEST(S003_Bullets, WrapIndentPointsToContentStart) {

@@ -148,6 +148,7 @@ void FindController::close() {
     }
     current_.reset();
     blocks_.clear();
+    entering_.clear();
     complete_ = true;
 }
 
@@ -281,6 +282,7 @@ void FindController::startSearch(core::DocPos anchor) {
     anchor_ = anchor;
     blockCount_ = editor_->document()->blockCount();
     blocks_.assign(static_cast<std::size_t>(blockCount_), BlockInfo{});
+    entering_.assign(static_cast<std::size_t>(blockCount_), core::BlockState{});
     scanned_ = 0;
     frontMatches_.reset();
     if (front_.known && front_.option != editor_->frontMatterAsProperties()) {
@@ -426,12 +428,12 @@ void FindController::restartFrom(int block) {
         }
         return;
     }
-    pass_.state = blocks_[static_cast<std::size_t>(block)].entering;
+    pass_.state = entering_[static_cast<std::size_t>(block)];
     if (isTableInside(pass_.state)) {
         // A row of a table: on with the table's column count, not from its header (code review O8).
         if (pass_.builder) {  // always set while the pass runs; explicit for clang-tidy
             pass_.builder->continueTable(
-                tableColumnsAt(block, [this](int line) { return blocks_[static_cast<std::size_t>(line)].entering; }));
+                tableColumnsAt(block, [this](int line) { return entering_[static_cast<std::size_t>(line)]; }));
         }
         pass_.lastWasTable = true;
     }
@@ -547,7 +549,7 @@ void FindController::startAfterFrontMatter() {
     frontMatterClose_ = close;
     for (int line = 0; line <= close && line < blockCount_; ++line) {
         BlockInfo& info = blocks_[static_cast<std::size_t>(line)];
-        info.entering = front_.entering[static_cast<std::size_t>(line)];
+        entering_[static_cast<std::size_t>(line)] = front_.entering[static_cast<std::size_t>(line)];
         info.count = 0;
         info.crossed = false;
         info.known = true;
@@ -580,8 +582,9 @@ bool FindController::work(qint64 nanoseconds) {
         const int b = block.blockNumber();
         BlockInfo& info = blocks_[static_cast<std::size_t>(b)];
         // Review O4: past an edit, stop where the state and the results meet the earlier ones.
-        if (b > pass_.settleAfter && b < pass_.oldScanned && info.known && info.entering == pass_.state &&
-            !info.crossed && !pass_.lastWasTable && pass_.units.empty()) {
+        if (b > pass_.settleAfter && b < pass_.oldScanned && info.known &&
+            entering_[static_cast<std::size_t>(b)] == pass_.state && !info.crossed && !pass_.lastWasTable &&
+            pass_.units.empty()) {
             if (pass_.oldComplete) {
                 const int oldScanned = pass_.oldScanned;
                 finalizeUpTo(b);
@@ -601,7 +604,7 @@ bool FindController::work(qint64 nanoseconds) {
                                             : std::u16string{};
         const core::LineRender render =
             registry_.render(text, core::LineContext{false, pass_.state, next, 0, false, nextNext});
-        info.entering = pass_.state;
+        entering_[static_cast<std::size_t>(b)] = pass_.state;
         info.count = 0;
         info.crossed = false;
         info.known = true;
@@ -787,11 +790,11 @@ FindController::BlockMatches FindController::matchesOfBlock(int block) const {
     while (start > lowest && blocks_[static_cast<std::size_t>(start)].crossed) {
         --start;
     }
-    core::BlockState state = blocks_[static_cast<std::size_t>(start)].entering;
+    core::BlockState state = entering_[static_cast<std::size_t>(start)];
     if (isTableInside(state)) {
         // A row: on with the table's column count, not from its header (code review O8).
         builder.continueTable(
-            tableColumnsAt(start, [this](int line) { return blocks_[static_cast<std::size_t>(line)].entering; }));
+            tableColumnsAt(start, [this](int line) { return entering_[static_cast<std::size_t>(line)]; }));
     }
     std::size_t resumeUnit = 0;
     std::uint32_t resumeOffset = 0;
@@ -931,6 +934,7 @@ void FindController::onContentsChange(int position, int charsRemoved, int charsA
     QTextDocument* doc = editor_->document();
     if (!open_ || query_.findsNothing() || blocks_.empty()) {
         blocks_.clear();
+        entering_.clear();
         blockCount_ = doc->blockCount();
         front_ = FrontMatter{};  // read again with the next search
         return;
@@ -970,14 +974,18 @@ void FindController::onContentsChange(int position, int charsRemoved, int charsA
     // The vectors follow the document: the edited lines get fresh entries; the first keeps its
     // entering state, which only the lines above decide.
     const BlockInfo firstInfo = blocks_[static_cast<std::size_t>(first)];
+    const core::BlockState firstEntering = entering_[static_cast<std::size_t>(first)];
     // Only the difference moves the entries below (a key within a line moves none).
     if (delta > 0) {
         blocks_.insert(blocks_.begin() + lastOld + 1, static_cast<std::size_t>(delta), BlockInfo{});
+        entering_.insert(entering_.begin() + lastOld + 1, static_cast<std::size_t>(delta), core::BlockState{});
     } else if (delta < 0) {
         blocks_.erase(blocks_.begin() + lastNew + 1, blocks_.begin() + lastOld + 1);
+        entering_.erase(entering_.begin() + lastNew + 1, entering_.begin() + lastOld + 1);
     }
     std::fill(blocks_.begin() + first, blocks_.begin() + lastNew + 1, BlockInfo{});
-    blocks_[static_cast<std::size_t>(first)].entering = firstInfo.entering;
+    std::fill(entering_.begin() + first, entering_.begin() + lastNew + 1, core::BlockState{});
+    entering_[static_cast<std::size_t>(first)] = firstEntering;
     blocks_[static_cast<std::size_t>(first)].known = firstInfo.known;
     blocks_[static_cast<std::size_t>(first)].crossed = firstInfo.crossed;
     blockCount_ = newCount;
@@ -1026,7 +1034,7 @@ void FindController::onContentsChange(int position, int charsRemoved, int charsA
         first, lowest, 1,
         [this](int line) {
             const BlockInfo& info = blocks_[static_cast<std::size_t>(line)];
-            return info.known && hasWord(line, info.entering);
+            return info.known && hasWord(line, entering_[static_cast<std::size_t>(line)]);
         },
         [this](int line) {
             const BlockInfo& info = blocks_[static_cast<std::size_t>(line)];

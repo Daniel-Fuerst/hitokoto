@@ -180,6 +180,7 @@ void EditorWidget::applyTheme(const core::Theme& theme) {
     maxWidth_ = theme.editorMaxWidth;
     document()->setDocumentMargin(theme.editorPadding);
     updateMargins();
+    layout_->setListIndent(core::listStyle(theme).indent);  // before the restyle that lays list lines out
     layout_->setGapSpacing(core::paragraphStyle(theme).spacing);  // S056: before the gaps are styled
     styler_->setFormats(formats);
     tables_->setFormats(&styler_->formats());

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace hitokoto::core::blocks {
@@ -43,6 +44,18 @@ namespace hitokoto::core::blocks {
 /// indented code (five or more columns of padding), a thematic break, an ATX heading or a fence.
 [[nodiscard]] std::int64_t paragraphColumnAfterMarker(std::u16string_view line, std::size_t markerEnd,
                                                       std::uint32_t markerEndColumn) noexcept;
+
+/// S055: a list item's content column (CommonMark 5.2) for a marker that ends at `markerEnd` (index)
+/// and `markerEndColumn` (column): after one to four columns of padding; one column past the marker
+/// when the rest of the line is blank or five or more columns of padding follow.
+[[nodiscard]] std::uint32_t listContentColumn(std::u16string_view line, std::size_t markerEnd,
+                                              std::uint32_t markerEndColumn) noexcept;
+/// S055: how many leading characters of `line` reach `column` exactly, all of them spaces; nullopt
+/// if a tab or text comes first or a tab steps over the column.
+[[nodiscard]] std::optional<std::size_t> spacesToColumn(std::u16string_view line, std::uint32_t column) noexcept;
+/// S055: the characters up to `column`, counted with tabs (to the end of the line and one per
+/// column past it, for the content column of an empty item).
+[[nodiscard]] std::size_t charsToColumn(std::u16string_view line, std::uint32_t column) noexcept;
 
 /// What the line before is, for deciding which blocks may start (CommonMark 5, GFM 4.10).
 enum class After : std::uint8_t {

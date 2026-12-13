@@ -7,27 +7,6 @@ this folder and is removed here, with the story ID in the commit message. This f
 on any branch; it needs no branch of its own (Armin, 2026-10-30). Expectations are checked against
 commonmark.js or markdown-it-py (mode `commonmark`) before they are written here.
 
-## Indentation of bullet lists
-
-- **Seen:** 2026-10-28 (Armin, Windows release on main e1d011e, `docs/stories/021-code-block-fences-in-panel.md`).
-  Continuation lines of a hard-wrapped bullet start with two spaces; hitokoto shows those spaces as
-  indentation, so the line does not stand under the item's text. Lines the window wraps start at the
-  left edge instead of under the item's text. Seen again 2026-11-04 (Armin, main 6c67e67, after
-  `fix/bullet_points`; confirmed as a bug by Daniel): hard-wrapped continuation lines
-  (`  Agenten**.`, `  erfassen.`) still do not stand under the item's text; Obsidian indents them
-  like the item's text.
-- **CommonMark:** continuation lines indented to the item's content column (marker, then 1–4
-  spaces) belong to the item's paragraph; unindented ones continue it lazily. Nesting is decided by
-  the content column of the parent item, not by a fixed indentation per level.
-- **hitokoto:** the nesting depth is the indentation divided by 2 (`bullet.cpp`, S003); continuation
-  lines are plain lines.
-- **Merged:** Daniel's `fix/bullet_points` (pull request #23, cdd2d21, 2026-11-03, scenarios added
-  to S003) aligns window-wrapped continuation lines with the item's text (hanging indent),
-  continues and leaves lists with Enter, indents with Tab and Shift+Tab, and adds a default indent.
-- **Open:** hard-wrapped continuation lines (concealing their indentation, hanging indent); nesting
-  by content column. Related: S033 (soft line breaks), S054 (emphasis across a line break),
-  numbered lists (S053).
-
 ## tst_s017 fails locally on Windows
 
 - **Seen:** 2026-10-28 (Armin, ttv-e0536, Visual Studio 2022, Qt 6.12.0 MSVC), again 2026-10-30 in the
@@ -410,3 +389,53 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   sample's mix) with budgets for opening, first paint, a keystroke on a line with and without a
   formula, and scrolling page by page with a cold cache; a baseline per runner class as the other
   UI benchmarks have.
+
+## Numbers of an ordered list in one column
+
+- **Seen:** 2026-12-12 (Armin, screenshot of a recipe with ten steps): the numbers are aligned at
+  their left edge, so the text of item 10 starts one digit further right than the text of items
+  1 to 9.
+- **Wanted (Armin):** the numbers right-aligned in the view only, so that the delimiters and the
+  text of all items stand in one column; the file keeps the numbers as written, no padding is
+  saved (Armin, 2026-12-12):
+
+  ```text
+   9. Text line 9
+  10. Text line 10
+  ```
+
+- **CommonMark:** says nothing about how the numbers are laid out; `9.` and `10.` are items of one
+  list. Browsers draw `<ol>` numbers outside the content, ending where the item text begins, so
+  the dots line up.
+- **hitokoto:** S053 (In progress) shows the number as written, in the `ordered-list` tokens, and
+  starts the item text right after it; the hanging indent follows the item's own text.
+- **Open:** the width of the number column (widest number of the list as S053 decision 4 defines
+  it, per nesting level); what the revealed line shows; whether this belongs to S053 before it is
+  Done or becomes a story of its own.
+
+## Wrapped lines start left of the first line
+
+- **Seen:** 2026-12-12 (Armin, screenshot): a heading that wraps (`Rote-` / `Vinaigrette`) shows
+  its second line about 3 px left of the first. In an ordered list, the continuation lines of an
+  item whose text starts with bold (`9. **Legieren:** …`) start about 1 px left of the bold text.
+- **CommonMark:** not concerned (layout of the rendered text).
+- **hitokoto:** concealed markers keep about 1 px per hidden character (ADR 0001, ADR 0003), so
+  the first line of `## Rote-Vinaigrette` starts after about 3 px of hidden `## `; a heading has no
+  wrap indent, so the following lines start at the margin. The hanging indent of a list item is
+  the x of the item's content column, which lies before the hidden `**`. Cause presumed, not
+  checked in the code.
+- **Open:** whether wrapped lines should start where the visible text of the first line starts
+  (wrap indent at the first visible character), or the residue of concealed markers at the start
+  of a line should be removed.
+
+## Printing and PDF export
+
+- **Wanted:** 2026-12-12 (Armin): print the open document, or at least export it as PDF.
+- **Brief:** "export" is among the later features (section 1).
+- **Qt:** printing and print dialogs (`QPrinter`, `QPrintDialog`, `QPrintPreviewDialog`) are in
+  the module Qt Print Support, which is not yet a dependency (brief, section 3: a new Qt module
+  needs a reason); `QPdfWriter` is in Qt GUI and writes a PDF without it.
+- **Open:** print, PDF or both; what the page shows (the rendered view without markers, tables,
+  formulas, front matter as properties or not); page size, margins, page breaks and headers or
+  footers; theme tokens for print (a light theme on paper whatever the editor uses); whether it
+  paints the editor's layout or lays the document out anew for pages.

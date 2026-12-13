@@ -408,6 +408,7 @@ const Token kTokens[] = {
     {{"task", "gap", "number (px)", "Space between the box and the text, 0 to 32", "6"}, &applyOptNumber<&Theme::task, &TaskTokens::gap, 0, 320>},
     {{"task", "done-text", "color", "Text of a checked task item", "colors.text-muted"}, &applyOptColor<&Theme::task, &TaskTokens::doneText>},
     {{"task", "done-strikethrough", "number", "1 = a line through the text of a checked task item, 0 = none", "1"}, &applyOptNumber<&Theme::task, &TaskTokens::doneStrikethrough, 0, 10>},
+    {{"list", "indent", "number", "Space before a top-level list item, in average character widths of the editor font, 0 to 8", "2"}, &applyOptNumber<&Theme::list, &ListTokens::indent, 0, 80>},
 };
 // clang-format on
 
@@ -1081,6 +1082,10 @@ TaskStyle taskStyle(const Theme& t) {
         .gap = k.gap.value_or(6),
         .doneStrikethrough = k.doneStrikethrough.value_or(1) >= 0.5,
     };
+}
+
+ListStyle listStyle(const Theme& t) {
+    return {.indent = t.list.indent.value_or(2)};
 }
 
 std::string_view builtinThemeSource(ColorScheme scheme) {

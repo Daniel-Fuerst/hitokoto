@@ -55,6 +55,35 @@ on the CI runner decides. Sections that only compare a change with main on the s
 
 ## Measurements
 
+### 2026-12-12, development VM, S055: nested lists (release build, offscreen, Qt 6.12.1)
+
+`s055_*`: a 1 MB document of nested lists (bullets, ordered and task items down to depth six,
+hard-wrapped items, lazy lines and paragraphs inside items), so that most lines align under an
+item's text; 200 keys in the middle, as for `typing_*`. One run, with all other budgets met:
+
+| Measurement | Value | Budget |
+|---|---|---|
+| Key in nested lists, median / p95 / p99 / max (`s055_list_typing_*`) | 2.2 / 2.9 / 3.4 / 3.8 ms | 50 ms max (hard) |
+| Open, first screen (`s055_open_1mb_first_chunk_ms`) | 29 ms | – |
+| Open, whole document styled (`s055_open_1mb_styled_ms`) | 1.1–3.0 s, median 1.6 s | reported only |
+
+Styling the whole list document takes about eight times as long as `open_1mb_styled_ms` (183 ms
+in the same run). A probe (styled time of the same document, release test build, no window
+shown: 500 ms against 165 ms for the same amount of plain paragraphs) puts almost all of the
+difference in `BlockStyler::listItemOffset`: a line that aligns to an item lays out the item's
+text to measure its prefix, so the background walk lays out about every second line of this
+document, which otherwise happens only for lines that are shown. The walk runs in idle slices,
+so keys are not affected (above); only the time until the last line is styled grows. Measuring
+the prefix without the layout (from the formats and hidden ranges) would remove it, at the price
+of a second width calculation beside Qt's.
+
+The first version of the list state (12 levels, two-byte columns: `BlockState` of 60 bytes, 12
+before) doubled `s028_step_median_ms` on the CI runner (2.6 to 5.2 ms): the find bar keeps a
+`BlockState` per line in the array whose match counts it sums on every next match (10 MB, 437,000
+lines). With 8 levels of one-byte columns (28 bytes) and the states in an array of their own, a
+probe of 200 next matches in the same document took a median of 1.1 ms against 1.4 ms on main;
+`registry.render` over its 600,000 lines takes 48 ms against 43 ms on main.
+
 ### 2026-11-22, development VM, the shortcuts of EditorFormats::ranges (release build, offscreen, Qt 6.12.0)
 
 `EditorFormats::ranges()` takes seven shortcuts beside its general path: three for whole lines

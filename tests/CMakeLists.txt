@@ -36,6 +36,7 @@ add_executable(hitokoto_core_tests
     core/test_s050_empty_bullet_after_text.cpp
     core/test_s052_task_checkboxes.cpp
     core/test_s053_numbered_lists.cpp
+    core/test_s055_list_indentation.cpp
     core/test_s056_blank_lines_paragraph_spacing.cpp
     core/test_s004_save.cpp
     core/test_s005_theme.cpp
