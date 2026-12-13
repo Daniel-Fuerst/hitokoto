@@ -423,21 +423,6 @@ commonmark.js or markdown-it-py (mode `commonmark`) before they are written here
   it, per nesting level); what the revealed line shows; whether this belongs to S053 before it is
   Done or becomes a story of its own.
 
-## Wrapped lines start left of the first line
-
-- **Seen:** 2026-12-12 (Armin, screenshot): a heading that wraps (`Rote-` / `Vinaigrette`) shows
-  its second line about 3 px left of the first. In an ordered list, the continuation lines of an
-  item whose text starts with bold (`9. **Legieren:** …`) start about 1 px left of the bold text.
-- **CommonMark:** not concerned (layout of the rendered text).
-- **hitokoto:** concealed markers keep about 1 px per hidden character (ADR 0001, ADR 0003), so
-  the first line of `## Rote-Vinaigrette` starts after about 3 px of hidden `## `; a heading has no
-  wrap indent, so the following lines start at the margin. The hanging indent of a list item is
-  the x of the item's content column, which lies before the hidden `**`. Cause presumed, not
-  checked in the code.
-- **Open:** whether wrapped lines should start where the visible text of the first line starts
-  (wrap indent at the first visible character), or the residue of concealed markers at the start
-  of a line should be removed.
-
 ## Printing and PDF export
 
 - **Wanted:** 2026-12-12 (Armin): print the open document, or at least export it as PDF.

@@ -307,6 +307,42 @@ private slots:
         }
     }
 
+    // Defect D3 of the audit of S050-S055: wrapped lines of an item whose text starts with
+    // concealed markers start under its first visible character, not about a pixel before it.
+    void wrappedLinesStartUnderTheFirstVisibleCharacter() {
+        QByteArray words;
+        for (int i = 0; i < 40; ++i)
+            words += "word ";
+        test::Fixture f;
+        openWithCaret(f,
+                      "9. **Legieren:** " + words + "\n- **bold** " + words + "\n- **bold** start\n  " + words +
+                          "\n- [ ] **task** " + words + "\n\nend\n",
+                      6);
+        auto* e = f.editor();
+        for (const auto& [line, visible] : {std::pair{0, 5}, std::pair{1, 4}, std::pair{4, 8}}) {
+            QVERIFY(blockAt(e, line).layout()->lineCount() > 1);
+            QVERIFY2(
+                std::abs(lineX(e, line, 1) - xAt(e, line, visible)) < 0.5,
+                qPrintable(
+                    QStringLiteral("line %1: %2 vs %3").arg(line).arg(lineX(e, line, 1)).arg(xAt(e, line, visible))));
+        }
+        // A hard-wrapped continuation that flows with the item wraps there too, also when it is laid
+        // out again after an edit of its own.
+        for (const bool edited : {false, true}) {
+            if (edited) {
+                QTextCursor c(blockAt(e, 3));
+                c.movePosition(QTextCursor::EndOfBlock);
+                c.insertText(QStringLiteral("x"));
+                f.settle();
+            }
+            const int last = blockAt(e, 3).layout()->lineCount() - 1;
+            QVERIFY(last >= 1);
+            QVERIFY2(std::abs(lineX(e, 3, last) - xAt(e, 2, 4)) < 0.5,
+                     qPrintable(QStringLiteral("%1 vs %2").arg(lineX(e, 3, last)).arg(xAt(e, 2, 4))));
+        }
+        QVERIFY(test::differenceFromTheReference(e).isEmpty());
+    }
+
     // Scenario "The whole-document reference", over edits in nested lists.
     void editsInNestedListsEqualTheReference() {
         test::Fixture f;

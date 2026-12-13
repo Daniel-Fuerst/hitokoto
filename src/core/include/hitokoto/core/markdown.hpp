@@ -510,6 +510,8 @@ private:
     void runInlineElements(std::u16string_view line, const LineContext& context, LineRender& out) const;
     /// S055: where a line stands in its list (`LineRender::itemDepth` and the fields after it).
     static void renderListPlace(const Classified& c, const LineContext& context, LineRender& out);
+    /// Moves `out.wrapIndent` past the concealed markers that start there (S055, S056).
+    static void wrapAtTheFirstVisibleCharacter(LineRender& out);
     /// S055: the leading spaces of `line` up to the content column of the `depth`-th item of `list`.
     static void alignTo(Classified& c, std::u16string_view line, const ListStack& list, std::uint8_t depth) noexcept;
     /// S055: the depth, content column and alignment of the list item `c` matched on `line`.

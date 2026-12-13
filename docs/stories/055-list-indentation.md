@@ -1,6 +1,7 @@
 # S055 — List items nest and align by their content column
 
-- **Status:** In review (refined with the user and confirmed for implementation on 2026-12-12) ·
+- **Status:** In progress (refined with the user and confirmed for implementation on 2026-12-12;
+  audit fixes confirmed on 2026-12-13) ·
   **Order:** 60 · **Size:** L · **Depends on:** S003, S009, S023, S033, S050, S052, S053 ·
   **Decision:** ADR 0006
 - **Basis:** `docs/stories/unrefined.md` ("Indentation of bullet lists"). Armin, 2026-10-28
@@ -90,6 +91,19 @@ the file is read.
    indent", today two average character widths in `BlockLayout::bulletIndent`) is a visible
    property this story changes the use of, and gets the token `list.indent` (number, in average
    character widths, 0 to 8, default 2), documented in `docs/theming.md`.
+
+9. **Wrapped lines hang at the first visible character (audit of S050–S055, 2026-12-13, defect
+   D3; the user, 2026-12-13).** The hanging indent of an item, and of the lines that flow with it,
+   is the left edge of the first character drawn at or after the content column. While markers at
+   the start of the text are concealed (`9. **Legieren:** …`, `- **bold** …`), that is after them:
+   they keep about a pixel each (ADR 0003), and the wrapped lines started that much left of the
+   text. Revealed, the markers are the first visible text and the indent stays at the content
+   column. Headings, which had the same fault, are S056.
+10. **A child follows its parent's width (audit, defect D2; the user, 2026-12-13).** The first
+    version kept a child in place when only the pixel width of its parent's prefix changed, without
+    a change of the block state (the known limit "a revealed number in another font", and a ticked
+    box that left a grandchild formatted for an older width). An item now restyles the lines inside
+    it when the offsets they aligned to change.
 
 ## Acceptance scenarios
 
@@ -201,6 +215,24 @@ character.
 - When I press Enter
 - Then a new line `   - ` follows, at the indentation of `b` (as today)
 
+**Scenario: wrapped lines under the first visible character**
+- Given `9. **Legieren:** …`, `- **bold** …` and `- [ ] **task** …`, each wider than the window, and
+  `- **bold** start` / `  …` hard-wrapped, with the caret elsewhere
+- Then every wrapped line starts within half a pixel of the first visible character after the
+  concealed `**`
+
+**Scenario: a child follows its parent's width**
+- Given `- [ ] a` / `  - [x] b` / `    1) c`
+- When I click the box of `a`
+- Then every line still equals the whole-document reference, `c` under the box of `b`
+
+**Scenario: undo and redo keep the caret (audit, defect D1)**
+- Given `- a` / `- b` with the caret at the end of `b`
+- When I press Tab, Ctrl+Z and redo, and type `z`
+- Then the lines are `- a` / `  - bz`, and one Ctrl+Z removes only the `z`
+- And the same for Shift+Tab, and for Enter, Tab and Shift+Tab on ordered items that renumber
+  other lines (S053)
+
 **Scenario: default indent from the theme**
 - Given a theme with `list.indent = 0` and one with `list.indent = 4`
 - Then a top-level item starts at the paragraph margin, respectively four average character widths
@@ -284,5 +316,9 @@ character.
   line with widened leading spaces.
 - **Theming:** `list.indent` in `docs/theming.md` and in the test that keeps that file complete.
 - **Benchmarks:** `S055_*` for nested hard-wrapped lists, as described above.
+- **After the audit of S050–S055 (2026-12-13):** core
+  `WrappedLinesHangAtTheFirstVisibleCharacter`; UI `wrappedLinesStartUnderTheFirstVisibleCharacter`,
+  `childrenFollowAParentWhosePrefixChangesWidth`, `redoOfTabAndShiftTabKeepsTheCaret` (with the
+  helper `test::redoRestoresTheCaret`).
 - Existing tests of S003, S052 and S053 that state a depth of indentation ÷ 2 or a Tab of two
   columns (or of the marker width) are changed to the new expectation, each named in the commit.

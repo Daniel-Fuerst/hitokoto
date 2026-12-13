@@ -607,6 +607,26 @@ void ElementRegistry::renderListPlace(const Classified& c, const LineContext& co
     }
 }
 
+void ElementRegistry::wrapAtTheFirstVisibleCharacter(LineRender& out) {
+    // S055 and S056 (defect D3 of the audit of S050-S055): wrapped lines start where the first
+    // character that is drawn starts, not before markers concealed at the start of the text (`**`),
+    // which keep about a pixel each (ADR 0003).
+    if (out.wrapIndent == 0) {
+        return;
+    }
+    bool moved = true;
+    while (moved) {
+        moved = false;
+        for (const HiddenRange& h : out.hidden) {
+            if ((h.mode == HideMode::Collapse || h.mode == HideMode::ZeroWidth) && h.span.start <= out.wrapIndent &&
+                out.wrapIndent < h.span.end()) {
+                out.wrapIndent = h.span.end();
+                moved = true;
+            }
+        }
+    }
+}
+
 LineRender ElementRegistry::render(std::u16string_view line, const LineContext& context) const {
     ParagraphLink link;
     return render(line, context, link);
@@ -734,6 +754,9 @@ LineRender ElementRegistry::render(std::u16string_view line, const LineContext& 
             }
             splitAroundInlineRuns(out, firstInlineRun);
             carveLinkTextAroundOtherRuns(out);
+            if (!(c.kind == Kind::Text && c.continues)) {
+                wrapAtTheFirstVisibleCharacter(out);  // a continuing line wraps as its paragraph's first
+            }
             break;
         }
     }

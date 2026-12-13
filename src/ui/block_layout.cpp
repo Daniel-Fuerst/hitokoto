@@ -460,7 +460,8 @@ qreal BlockLayout::layoutSingleBlock(const QTextBlock& block, qreal& subLeft, qr
 
     const int wrapCols = wrapIndent(block);
     const qreal hang = hangOffset(block);
-    const qreal baseIndent = (wrapCols > 0 || isListLine(block)) ? bulletIndent() : 0.0;
+    // Only list lines stand at the list indent; a heading's wrap indent (S056) does not move it.
+    const qreal baseIndent = isListLine(block) ? bulletIndent() : 0.0;
     const qreal line0Width = (baseIndent > 0 && width > baseIndent + 20) ? width - baseIndent : width;
     const qreal line0Left = (line0Width < width) ? left + baseIndent : left;
 
@@ -649,9 +650,12 @@ int BlockLayout::layoutParagraphChain(const QTextBlock& target, bool emitNow, Ch
                     setHeight(head.blockNumber(), advanceOf(head), emitNow);
                 }
             } else {
+                // The paragraph's lines wrap where its first line does (after markers concealed at
+                // the start of its text, S055).
                 const QTextLine l0 = head.layout()->lineAt(0);
+                const int headCols = std::max(wrapIndent(head), wrapCols);
                 const qreal indent =
-                    wrapCols <= l0.textLength() ? std::max<qreal>(0, l0.cursorToX(wrapCols) - left) : 0;
+                    headCols <= l0.textLength() ? std::max<qreal>(0, l0.cursorToX(headCols) - left) : 0;
                 subWidth = (indent > 0 && width > indent + 20) ? width - indent : width;
                 subLeft = (subWidth < width) ? left + indent : left;
             }
