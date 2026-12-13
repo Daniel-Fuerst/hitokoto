@@ -98,7 +98,7 @@ the file is read.
    the start of the text are concealed (`9. **Legieren:** …`, `- **bold** …`), that is after them:
    they keep about a pixel each (ADR 0003), and the wrapped lines started that much left of the
    text. Revealed, the markers are the first visible text and the indent stays at the content
-   column. Headings, which had the same fault, are S056.
+   column. Headings, which had the same fault, are S057.
 10. **A child follows its parent's width (audit, defect D2; the user, 2026-12-13).** The first
     version kept a child in place when only the pixel width of its parent's prefix changed, without
     a change of the block state (the known limit "a revealed number in another font", and a ticked

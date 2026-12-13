@@ -48,7 +48,7 @@ public:
         if (lineLength > textStart) {
             out.runs.push_back({Span{textStart, lineLength - textStart}, Role::HeadingText, match.level});
             if (!context.revealed) {
-                out.wrapIndent = textStart;  // S056: wrapped lines start under the text, not the hidden `#`
+                out.wrapIndent = textStart;  // S057: wrapped lines start under the text, not the hidden `#`
             }
         }
     }

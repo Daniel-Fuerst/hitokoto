@@ -1,6 +1,6 @@
-# S056 — Wrapped lines of a heading start under its text
+# S057 — Wrapped lines of a heading start under its text
 
-- **Status:** In progress (confirmed by the user on 2026-12-13) · **Order:** 61 · **Size:** S ·
+- **Status:** In progress (confirmed by the user on 2026-12-13) · **Order:** 62 · **Size:** S ·
   **Depends on:** S002, S009, S019
 - **Basis:** `docs/stories/unrefined.md` ("Wrapped lines start left of the first line", Armin,
   2026-12-12): a heading that wraps (`Rote-` / `Vinaigrette`) shows its second line about 3 px left
@@ -44,11 +44,11 @@ starts, so that a heading reads as one block of text.
 
 ## Tests
 
-- **Core (`tests/core/test_s056_heading_wrap_indent.cpp`, suite `S056_HeadingWrapIndent`):**
+- **Core (`tests/core/test_s057_heading_wrap_indent.cpp`, suite `S057_HeadingWrapIndent`):**
   `ConcealedHeadingWrapsUnderItsText`, `RevealedHeadingWrapsAtTheMargin`, `HeadingsAreNoListLines`.
 - `S003_Bullets.WrapIndentPointsToContentStart` now expects the wrap indent 0 only for a revealed
   heading.
-- **UI (`tests/ui/tst_s056_heading_wrap_indent.cpp`):** `concealedHeadingWrapsUnderItsText`,
+- **UI (`tests/ui/tst_s057_heading_wrap_indent.cpp`):** `concealedHeadingWrapsUnderItsText`,
   `revealedHeadingWrapsAtTheMargin`, `caretOnWrappedLines`.
 
 ## Implementation

@@ -467,7 +467,7 @@ qreal BlockLayout::layoutSingleBlock(const QTextBlock& block, qreal& subLeft, qr
 
     const int wrapCols = wrapIndent(block);
     const qreal hang = hangOffset(block);
-    // Only list lines stand at the list indent; a heading's wrap indent (S056) does not move it. A
+    // Only list lines stand at the list indent; a heading's wrap indent (S057) does not move it. A
     // number narrower than its list's number column moves right by the difference (S053).
     const qreal baseIndent = isListLine(block) ? bulletIndent() + numberPad(block) : 0.0;
     const qreal line0Width = (baseIndent > 0 && width > baseIndent + 20) ? width - baseIndent : width;

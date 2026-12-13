@@ -74,7 +74,7 @@ TEST(S003_Bullets, WrapIndentPointsToContentStart) {
     EXPECT_EQ(show(u"    * item").wrapIndent, 6u);
     EXPECT_EQ(show(u"-   three spaces").wrapIndent, 4u);
     EXPECT_EQ(show(u"plain text").wrapIndent, 0u);
-    // S056: a concealed heading wraps under its text; a revealed one at the margin.
+    // S057: a concealed heading wraps under its text; a revealed one at the margin.
     EXPECT_EQ(show(u"# Heading", true).wrapIndent, 0u);
 }
 

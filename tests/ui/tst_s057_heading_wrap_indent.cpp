@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// S056: the wrapped lines of a heading start where its text starts, after the concealed `#`; while
+// S057: the wrapped lines of a heading start where its text starts, after the concealed `#`; while
 // the caret is on the heading, at the margin where the `#` starts.
 #include "ui_test_support.hpp"
 
@@ -33,7 +33,7 @@ QByteArray longHeading() {
 }
 }  // namespace
 
-class tst_s056_heading_wrap_indent : public QObject {
+class tst_s057_heading_wrap_indent : public QObject {
     Q_OBJECT
 private slots:
     // Scenario "a concealed heading wraps under its text".
@@ -88,5 +88,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(tst_s056_heading_wrap_indent)
-#include "tst_s056_heading_wrap_indent.moc"
+QTEST_MAIN(tst_s057_heading_wrap_indent)
+#include "tst_s057_heading_wrap_indent.moc"

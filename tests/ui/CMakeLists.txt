@@ -80,7 +80,7 @@ foreach(t IN ITEMS
         tst_s052_task_checkboxes
         tst_s053_numbered_lists
         tst_s055_list_indentation
-        tst_s056_heading_wrap_indent)
+        tst_s057_heading_wrap_indent)
     hitokoto_ui_test(${t})
 endforeach()
 

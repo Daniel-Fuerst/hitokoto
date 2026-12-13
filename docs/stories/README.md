@@ -67,7 +67,7 @@ story ID (see "Conventions").
 | 58 | [S053](053-numbered-lists.md) | Numbered lists | S003, S009, S023, S033, S050 | M | In progress |
 | 59 | [S054](054-inline-across-line-breaks.md) | Emphasis, code spans and links across the lines of a paragraph | S013, S015, S022, S033, S053, S009 | L | Open |
 | 60 | [S055](055-list-indentation.md) | List items nest and align by their content column | S003, S009, S023, S033, S050, S052, S053 | L | In progress |
-| 61 | [S056](056-heading-wrap-indent.md) | Wrapped lines of a heading start under its text | S002, S009, S019 | S | In progress |
+| 62 | [S057](057-heading-wrap-indent.md) | Wrapped lines of a heading start under its text | S002, S009, S019 | S | In progress |
 
 Sizes: S = up to a day, M = a few days, L = about a week of part-time work (rough).
 

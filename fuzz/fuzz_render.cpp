@@ -9,7 +9,7 @@
 // input, written back as a key, a value or a list item (S025) is one line that can be saved and
 // reads back as it was. S053, decision 8: a numbered item stands in a column at least as wide as its
 // number, that of its list's widest number, and the lists around any line are items of the document.
-// S055/S056: a wrap indent lies in its line. A line above the bounds of
+// S055/S057: a wrap indent lies in its line. A line above the bounds of
 // S007 shows no inline formatting; it is rendered once more by a registry without the bounds, with
 // the same guarantees, so that the inline elements also see long lines (they render a line in
 // linear time: a run with a large -max_len and a -timeout shows an input that does not).

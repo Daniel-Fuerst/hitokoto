@@ -608,7 +608,7 @@ void ElementRegistry::renderListPlace(const Classified& c, const LineContext& co
 }
 
 void ElementRegistry::wrapAtTheFirstVisibleCharacter(LineRender& out) {
-    // S055 and S056 (defect D3 of the audit of S050-S055): wrapped lines start where the first
+    // S055 and S057 (defect D3 of the audit of S050-S055): wrapped lines start where the first
     // character that is drawn starts, not before markers concealed at the start of the text (`**`),
     // which keep about a pixel each (ADR 0003).
     if (out.wrapIndent == 0) {

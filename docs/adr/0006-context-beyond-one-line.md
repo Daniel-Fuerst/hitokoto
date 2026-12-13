@@ -146,7 +146,7 @@ and the walk over block states must stay cheap (S021).
 - `listIndentTarget()` (core) gives the column Tab and Shift+Tab move an item to: the previous
   sibling's content column, or the parent's marker column.
 
-## Implementation (S053 decision 8, S055 decisions 9 and 10, S056; 2026-12-13)
+## Implementation (S053 decision 8, S055 decisions 9 and 10, S057; 2026-12-13)
 
 - **The number column of an ordered list** comes from below as well as from above: `9.` needs to
   know that `10.` follows. Like the setext level it reaches the core as a context field,
@@ -166,7 +166,7 @@ and the walk over block states must stay cheap (S021).
   remembers the offsets lines aligned to and restyles those lines, within 512 lines, when a restyle
   of the item changes them. A child follows a parent whose prefix changed width without a change of
   the block state.
-- **Wrap indents** (S055 decision 9, S056) are moved past markers concealed at the start of the text
+- **Wrap indents** (S055 decision 9, S057) are moved past markers concealed at the start of the text
   by the registry, for every element; continuing lines wrap where their paragraph's first line does.
 
 ## Alternatives considered
