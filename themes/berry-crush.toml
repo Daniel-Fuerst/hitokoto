@@ -4,7 +4,8 @@
 # Neutrals (background, text, borders) are tints and shades of the palette, so
 # body text stays readable (WCAG AA) while the palette colours carry the accents.
 #
-# Install: copy to ~/.config/hitokoto/theme.toml (or start with --theme path/to/this/file)
+# Ships with hitokoto: it is written to <config folder>/hitokoto/themes/ and listed in
+# Settings > Appearance (or start with --theme path/to/this/file).
 name = "Berry Crush"
 base = "light"
 

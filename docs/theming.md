@@ -17,6 +17,14 @@ Start with `--theme path/to/file.toml` to use another file. **View › Reload Th
 (Ctrl+Shift+R) applies changes without restarting. Without a theme file, hitokoto uses the
 built-in light or dark theme, following the system colour scheme.
 
+## Themes that ship with hitokoto
+
+The themes of the repository's `themes/` folder (Catppuccin, Gruvbox, Kurenai and others) are
+built into the program. At every start, hitokoto writes each one that is missing into
+`hitokoto/themes/` in the configuration folder (`~/.config/hitokoto/themes/` on Linux), where
+**Settings › Appearance** lists them (S057). A file already there is never overwritten, so you can
+edit one in place; delete it to get the shipped version back at the next start.
+
 ## Format
 
 The format is a small subset of TOML:

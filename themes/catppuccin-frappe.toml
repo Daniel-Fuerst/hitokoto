@@ -4,7 +4,8 @@
 #   Mauve    #ca9ee6   Blue      #8caaee   Teal      #81c8be   Flamingo  #eebebe   Yellow    #e5c890
 # Soft slate-blue surfaces and low-glare pastel accents keep focus on the text.
 #
-# Install: copy to ~/.config/hitokoto/theme.toml (or start with --theme path/to/this/file)
+# Ships with hitokoto: it is written to <config folder>/hitokoto/themes/ and listed in
+# Settings > Appearance (or start with --theme path/to/this/file).
 name = "Catppuccin Frappé"
 base = "dark"
 

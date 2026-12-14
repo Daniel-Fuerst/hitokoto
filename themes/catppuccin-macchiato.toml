@@ -4,7 +4,8 @@
 #   Mauve    #c6a0f6   Blue      #8aadf4   Teal      #8bd5ca   Flamingo  #f0c6c6   Yellow    #eed49f
 # Deep indigo neutrals paired with gentle pastel accents for distraction-free writing.
 #
-# Install: copy to ~/.config/hitokoto/theme.toml (or start with --theme path/to/this/file)
+# Ships with hitokoto: it is written to <config folder>/hitokoto/themes/ and listed in
+# Settings > Appearance (or start with --theme path/to/this/file).
 name = "Catppuccin Macchiato"
 base = "dark"
 
