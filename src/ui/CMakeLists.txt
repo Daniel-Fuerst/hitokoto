@@ -52,4 +52,13 @@ qt_add_resources(hitokoto_ui hitokoto_math_font
     FILES "${PROJECT_SOURCE_DIR}/fonts/stix-two-math/STIXTwoMath-Regular.otf"
           "${PROJECT_SOURCE_DIR}/fonts/stix-two-math/OFL.txt"
 )
+# S057, decision 1: the themes of themes/ inside the program (:/themes/<file>.toml); at start the
+# missing ones are written into the config folder. CONFIGURE_DEPENDS, so that a new theme file is
+# picked up without configuring by hand.
+file(GLOB hitokoto_bundled_themes CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/themes/*.toml")
+qt_add_resources(hitokoto_ui hitokoto_themes
+    PREFIX "/themes"
+    BASE "${PROJECT_SOURCE_DIR}/themes"
+    FILES ${hitokoto_bundled_themes}
+)
 hitokoto_set_compile_options(hitokoto_ui)

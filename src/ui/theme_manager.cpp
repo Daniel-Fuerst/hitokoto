@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "theme_manager.hpp"
 
+#include "hitokoto/core/bundled_themes.hpp"
 #include "hitokoto/core/settings.hpp"
 #include "qt_bridge.hpp"
 #include "theme_applier.hpp"
@@ -13,6 +14,8 @@
 #include <QStyleHints>
 
 #include <filesystem>
+#include <string>
+#include <vector>
 
 namespace hitokoto::ui {
 namespace {
@@ -49,6 +52,29 @@ std::optional<ThemeEntry> makeFileThemeEntry(const QFileInfo& info, core::ColorS
 }
 
 }  // namespace
+
+QStringList ThemeManager::installBundledThemes(const QString& configDir) {
+    if (configDir.isEmpty()) {
+        return {};
+    }
+    const QString resourceDir = QStringLiteral(":/themes");
+    std::vector<core::BundledTheme> bundled;
+    for (const QString& name : QDir(resourceDir).entryList(QDir::Files, QDir::Name)) {
+        const QString resource = resourceDir + QLatin1Char('/') + name;
+        bundled.push_back({name.toStdString(), [resource] {
+                               QFile file(resource);
+                               return file.open(QIODevice::ReadOnly) ? file.readAll().toStdString() : std::string{};
+                           }});
+    }
+    const QString themesDir = QDir(configDir).filePath(QStringLiteral("themes"));
+    const core::BundledThemesResult result =
+        core::installBundledThemes(std::filesystem::path(themesDir.toStdU16String()), bundled);
+    QStringList problems;
+    for (const auto& failure : result.failed) {
+        problems << QStringLiteral("%1: %2").arg(toQString(failure.fileName), toQString(failure.error.message));
+    }
+    return problems;
+}
 
 ThemeManager::ThemeManager(QApplication& app, QString userThemePath, QObject* parent)
     : QObject(parent),

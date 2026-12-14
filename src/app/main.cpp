@@ -61,6 +61,12 @@ int main(int argc, char* argv[]) {
     static const core::ElementRegistry registry = core::ElementRegistry::withBuiltins();
     ui::MainWindow window(registry);
 
+    // S057: the themes that ship with hitokoto, written into the config folder before anything
+    // lists or loads themes from it. A folder that cannot be written only costs those themes.
+    for (const QString& problem : ui::ThemeManager::installBundledThemes(ui::ThemeManager::defaultConfigDir())) {
+        std::fprintf(stderr, "hitokoto: bundled theme not written: %s\n", qPrintable(problem));
+    }
+
     const bool cliThemeSet = parser.isSet(themeOption);
     ui::ThemeManager themes(app, cliThemeSet ? parser.value(themeOption) : ui::ThemeManager::defaultThemePath());
     if (cliThemeSet) {

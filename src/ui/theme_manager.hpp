@@ -42,6 +42,9 @@ public:
     static bool saveSelectedTheme(const QString& configDir, const ThemeEntry& entry, QString* error = nullptr);
     /// Resolves the persisted theme entry from `<configDir>/config.toml`, if configured and found.
     static std::optional<ThemeEntry> loadSavedThemeEntry(const QString& configDir);
+    /// S057: writes each theme inside the program (`:/themes`) that is missing from `<configDir>/themes`,
+    /// never touching a file already there. Returns one line per theme it could not write ("gruvbox.toml: ...").
+    static QStringList installBundledThemes(const QString& configDir);
     /// Built-in themes plus any valid/discoverable `.toml` theme files in `configDir` (and `<configDir>/themes`).
     static QList<ThemeEntry> availableThemes(const QString& configDir);
     /// Parses `path` using `scheme` as fallback base. Non-existent files return builtin(`scheme`) without fallback

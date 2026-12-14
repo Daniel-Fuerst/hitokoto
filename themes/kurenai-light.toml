@@ -1,0 +1,185 @@
+# hitokoto theme "Kurenai Light" (紅) - the light counterpart of Kurenai: warm paper,
+# ink-dark text, crimson and violet, in the same technical-manual style
+# (square corners, hairline outlines, monospace labels).
+#   Paper     #faf7f9   Panel     #f1ebf0   Inset     #f4eef3   Rule      #ddd0da   Wire   #d4b8c8
+#   Ink       #1d1419   Ash       #675a64   Ghost     #9a8896
+#   Crimson   #b01a35   Blood     #a8173a   Rose      #a3254f   Violet    #6a3fb5   Plum   #5b3a8a
+# The crimson is darker than in Kurenai so it reads as text on paper: body text,
+# links, crimson and violet all pass WCAG AA; revealed markers are deliberately dim (3:1).
+#
+# "monospace" is the fontconfig alias for your system's fixed-width font.
+#
+# Ships with hitokoto: it is written to <config folder>/hitokoto/themes/ and listed in
+# Settings > Appearance (or start with --theme path/to/this/file).
+name = "Kurenai Light"
+base = "light"
+
+[colors]
+primary        = "#b01a35"   # Crimson: focus rings, default buttons
+secondary      = "#6a3fb5"   # Violet: less prominent highlights
+accent         = "#a8173a"   # Blood: links, checked states, scroll hover
+background     = "#faf7f9"   # Paper
+surface        = "#f1ebf0"   # Panel: menus, dialogs, raised surfaces
+border         = "#ddd0da"   # Rule
+text           = "#1d1419"   # Ink
+text-muted     = "#675a64"   # Ash
+selection      = "#f2cfd9"   # pale crimson
+selection-text = "#1d1419"
+marker         = "#9a8896"   # Ghost: revealed Markdown syntax
+bullet         = "#b01a35"   # Crimson
+
+[fonts]
+ui-family     = ""
+ui-size       = 0
+editor-family = ""
+editor-size   = 12
+
+[headings]
+h1-scale = 1.75
+h2-scale = 1.45
+h3-scale = 1.25
+h4-scale = 1.12
+h5-scale = 1.04
+h6-scale = 1.0
+weight   = 600               # lighter than bold, so **bold** inside a heading still shows
+
+[layout]
+radius           = 2         # near-square, technical-manual corners
+spacing          = 8
+editor-padding   = 40
+editor-max-width = 760
+
+[buttons]
+style = "outlined"
+
+[code-block]
+background        = "#f4eef3"   # Inset
+border            = "#d4b8c8"   # Wire
+border-width      = 1
+radius            = 0
+padding           = 12
+font-family       = "monospace"
+badge-text        = "#b01a35"   # Crimson language tag, like a spec-sheet label
+badge-font-family = "monospace"
+badge-font-scale  = 0.8
+
+[inline-code]
+background   = "#f3e6ec"
+text         = "#a3254f"     # Rose
+border       = "#d4b8c8"
+border-width = 0
+radius       = 2
+padding      = 3
+
+[emphasis]
+bold-weight        = 700
+bold-text          = "#120c10"
+italic-text        = "#5b3a8a"   # Plum
+strikethrough-text = "#9a8896"   # Ghost
+
+[table]
+header-background = "#f1e6ec"
+header-text       = "#a8173a"   # Blood
+header-weight     = 600
+stripe-background = "#f6f1f5"
+border            = "#ddd0da"
+radius            = 0
+font-family       = ""
+
+[link]
+text = "#a8173a"   # Blood
+
+[math]
+error = "#c41e3a"
+
+[thematic-break]
+border       = "#b01a35"   # a crimson rule between sections
+border-width = 1
+margin       = 10
+
+[ordered-list]
+text        = "#6a3fb5"     # Violet numbers
+weight      = 500
+font-family = "monospace"
+
+[properties]
+title-text          = "#b01a35"
+key-text            = "#675a64"
+icon                = "#9a8896"
+unsupported-text    = "#6a3fb5"
+checkbox            = "#a8173a"
+chip-background     = "#f3e6ec"
+chip-text           = "#1d1419"
+chip-border         = "#d4b8c8"
+chip-border-width   = 1
+chip-radius         = 0
+border              = "#ddd0da"
+border-width        = 1
+radius              = 0
+editor-border       = "#d4b8c8"
+editor-focus-border = "#b01a35"
+editor-radius       = 0
+badge-font-family   = "monospace"
+
+[toolbar]
+background        = "#f1ebf0"
+border            = "#d4b8c8"
+radius            = 0
+button-radius     = 0
+icon              = "#1d1419"
+hover-background  = "#e6d9e2"
+active-background = "#b01a35"
+active-icon       = "#ffffff"
+
+[find]
+background          = "#f1ebf0"
+font-family         = "monospace"
+field-background    = "#faf7f9"
+field-border        = "#d4b8c8"
+field-focus-border  = "#b01a35"
+field-radius        = 0
+button-radius       = 0
+hover-background    = "#e6d9e2"
+no-match-background = "#f7d4da"
+current-background  = "#b01a35"
+current-text        = "#ffffff"
+match-background    = "#e6dbf5"   # violet for the rest
+match-text          = "#1d1419"
+
+[menu-bar]
+background        = "#faf7f9"
+border            = "#ddd0da"
+border-width      = 1
+text              = "#675a64"
+hover-text        = "#1d1419"
+active-text       = "#1d1419"
+hover-background  = "#f1ebf0"
+active-background = "#f2cfd9"
+mnemonic          = "#a8173a"
+item-radius       = 0
+font-family       = "monospace"
+font-scale        = 0.95
+
+[switch]
+track         = "#ddd0da"
+checked-track = "#b01a35"
+knob          = "#ffffff"
+checked-knob  = "#ffffff"
+border        = "#c9b8c4"
+border-width  = 1
+radius        = 2
+knob-margin   = 3
+
+[settings-section]
+text       = "#b01a35"
+weight     = 700
+rule       = "#d4b8c8"
+rule-width = 1
+
+[task]
+background         = "#ffffff"
+border             = "#675a64"
+checked-background = "#b01a35"
+check              = "#ffffff"
+radius             = 0
+done-text          = "#9a8896"

@@ -4,6 +4,7 @@
 add_library(hitokoto_core STATIC
     src/text_codec.cpp
     src/file_io.cpp
+    src/bundled_themes.cpp
     src/platform.cpp
     src/element_registry.cpp
     src/block_rules.cpp
